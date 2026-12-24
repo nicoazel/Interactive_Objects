@@ -4,7 +4,7 @@ const field = $("#field"),
   ctx = field.getContext("2d"),
   W = 1000,
   H = 660;
-const { random, sin, cos, sqrt, min, max, PI } = Math;
+const { sqrt, min, max } = Math;
 const gold = "#ffbd71",
   green = "#91efa7",
   blue = "#83ccff";
@@ -29,6 +29,8 @@ let mode,
 const swarm = () => mode !== 1,
   forest = () => mode !== 0;
 const options = {
+  count: ["Agents", 10, 200, 90, 5, ""],
+  range: ["Clearing radius", 20, 400, 250, 5, " px"],
   diffusion: ["Land diffusion", 0, 200, 100, 5, "%"],
   population: ["Settlers", 80, 1200, 480, 20, ""],
   growth: ["Regrowth", 0, 200, 80, 5, "%"],
@@ -55,16 +57,33 @@ function setMode(m) {
       ["Built plots", green, 100, ""],
     ],
     [
-      ["Canopy health", green, 100, "%"],
+      ["Canopy density", green, 100, "%"],
       ["Cleared land", gold, 100, "%"],
       ["Water cover", blue, 100, "%"],
     ],
     [
       ["Mean speed", gold, 36, " px/s"],
-      ["Canopy health", green, 100, "%"],
+      ["Canopy density", green, 100, "%"],
       ["Built plots", blue, 100, ""],
     ],
   ][m];
+  if (delta.original) {
+    $("#legend").textContent = m ? "Branching trees" : "Cursor swarm";
+    $("#hint").textContent = m
+      ? "Move to clear · Click to plant"
+      : "Move to attract the swarm";
+    series = m
+      ? [
+          ["Branch cover", green, 100, "%"],
+          ["Within reach", blue, 50, ""],
+          ["Fully pruned", gold, 50, ""],
+        ]
+      : [
+          ["Mean speed", gold, 100, " px/s"],
+          ["Mean distance", blue, 300, " px"],
+          ["Within 100 px", green, 100, "%"],
+        ];
+  }
   $("#plots").innerHTML = series
     .map(
       ([name, color]) =>
@@ -77,11 +96,13 @@ function setMode(m) {
     .join("");
   settings = {};
   $("#sliders").replaceChildren();
-  for (let key of [
-    ["population", "space"],
-    ["radius", "impact", "growth"],
-    ["population", "grazing", "growth"],
-  ][m].concat("diffusion")) {
+  for (let key of delta.original
+    ? [m ? "range" : "count"]
+    : [
+        ["population", "space"],
+        ["radius", "impact", "growth"],
+        ["population", "grazing", "growth"],
+      ][m].concat("diffusion")) {
     const [name, lo, hi, val, step, unit] = options[key],
       label = document.createElement("label");
     label.innerHTML =
@@ -169,9 +190,24 @@ function chart() {
 }
 function point(e) {
   const r = field.getBoundingClientRect();
+  const scale = Math.min(r.width / field.width, r.height / field.height);
+  const sx = delta.original ? scale : r.width / W,
+    sy = delta.original ? scale : r.height / H;
   pointer = {
-    x: ((e.clientX - r.left) * W) / r.width,
-    y: ((e.clientY - r.top) * H) / r.height,
+    x: max(
+      0,
+      min(
+        field.width,
+        (e.clientX - r.left - r.width / 2) / sx + field.width / 2,
+      ),
+    ),
+    y: max(
+      0,
+      min(
+        field.height,
+        (e.clientY - r.top - r.height / 2) / sy + field.height / 2,
+      ),
+    ),
   };
 }
 field.onpointermove = point;
@@ -213,7 +249,7 @@ all("#rates button").forEach(
     }),
 );
 $("#rates button:nth-child(2)").click();
-setMode(2);
+setMode(delta.original ? 0 : 2);
 play(false);
 let last = performance.now(),
   acc = 0,

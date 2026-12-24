@@ -122,7 +122,10 @@ function watershed(W, H) {
     fertility = grid(),
     visits = grid(),
     activity = grid(),
-    original = grid();
+    original = grid(),
+    patch = grid(),
+    reserve = grid(),
+    seedBank = grid();
   const near = Array.from({ length: n }, (_, i) =>
     [
       i - 1,
@@ -156,6 +159,8 @@ function watershed(W, H) {
       60 * fbm(x / 67 + d, y / 67) -
       26 * sin(x * 0.021 + y * 0.018);
     grain[i] = rand();
+    patch[i] = fbm(x / 93 + 11, y / 93 + 23);
+    seedBank[i] = clamp(0.5 + 1.25 * fbm(x / 64 - 5, y / 64 + 3));
     fertility[i] = clamp(0.65 + 0.58 * fbm(x / 80, y / 80));
   }
   original.set(fertility);
@@ -205,22 +210,43 @@ function watershed(W, H) {
         clearing && i !== protectedCell
           ? s.impact * 0.001
           : traffic[i] * (s.grazing ?? 90) * 0.00032;
-      const capacity = land
-        ? fertility[i] *
-          (0.48 + 0.7 * wet[i]) *
-          (1 - built[i]) *
-          (1 - 0.85 * trail[i])
-        : 0;
-      const growth = (s.growth ?? 80) * 0.00016;
+      // A stand recruits across its perimeter. Dense stands slowly deplete
+      // their local reserve, allowing glades to open and recover.
+      const density = trees[i];
+      const neighbors = clamp(density + spread / cross[i].length);
+      const growth = (s.growth ?? 80) / 80;
+      // A slow, spatially correlated shift in growing conditions. Sample a
+      // drifting moisture front rather than giving each stem its own timer.
+      const front = noise(
+        X(i) / 87 - clock / 1550 + patch[i] * 0.48,
+        Y(i) / 85 - clock / 3800,
+      );
+      const habitat = clamp(
+        0.225 +
+          0.77 * front +
+          0.43 * fertility[i] +
+          0.29 * wet[i] +
+          0.23 * patch[i] -
+          0.63 * trail[i] -
+          0.85 * built[i],
+      );
+      const vigor = habitat + 0.75 * reserve[i] - 0.91;
+      const recruitment =
+        (neighbors * 0.13 + seedBank[i] ** 5 * 0.005) * clamp(vigor * 3);
+      const loss =
+        0.008 + 0.14 * clamp(-vigor * 3) + 0.05 * trail[i] + 0.06 * built[i];
       changeTree[i] =
-        m === 0
+        m === 0 || !land
           ? 0
           : clamp(
-              trees[i] +
-                (land
-                  ? growth * (capacity - trees[i] + 0.24 * spread) - pressure
-                  : -0.12),
+              density +
+                growth * recruitment * (1 - density) -
+                density * loss -
+                pressure,
             );
+      reserve[i] = clamp(
+        reserve[i] + 0.0042 * (1 - density) * (0.55 + wet[i]) - 0.005 * density,
+      );
       if (pressure > 0 && land) lost++;
       const use = traffic[i];
       trail[i] = land ? clamp(trail[i] * 0.996 + use * 0.062) : 0;
@@ -418,8 +444,13 @@ function watershed(W, H) {
     built.fill(0);
     for (let i = 0; i < n; i++) {
       wet[i] = clamp(0.75 - bed[i] / 128);
+      reserve[i] = clamp(0.58 + 0.47 * patch[i] - 0.3 * seedBank[i]);
       trees[i] =
-        m === 0 || bed[i] < 9 ? 0 : fertility[i] * (0.42 + 0.64 * wet[i]);
+        m === 0 || bed[i] < 9
+          ? 0
+          : clamp(
+              (seedBank[i] + 0.35 * fertility[i] + 0.18 * wet[i] - 0.76) * 3,
+            );
     }
     landscape(s, m, null);
     if (m !== 1)
@@ -466,6 +497,7 @@ function watershed(W, H) {
     }
     if (m === 1) {
       protectedCell = i;
+      reserve[i] = 1;
       trees[i] = 1;
       fertility[i] = 1;
       for (const j of near[i]) if (z[j] > 0) trees[j] = 0.9;
@@ -538,15 +570,24 @@ function watershed(W, H) {
           terrain.fillStyle = "#c2ffff75";
           terrain.fillRect(x + sin(clock * 0.01 + i) * 2, y, 2 + 16 * r, 0.8);
         }
-      } else if (trees[i] > 0.08 && r < 0.65) {
-        const size = (0.17 + trees[i] * 1.37) * (15 + r * 31);
-        terrain.drawImage(
-          crowns[min(3, floor(3 * fertility[i] + r))],
-          x - size / 2,
-          y - size / 2,
-          size,
-          size,
-        );
+      } else if (trees[i] > 0.025) {
+        // Permanent, scattered stem locations. Vary occupancy, never diameter.
+        const crown =
+          crowns[min(3, floor(2.45 * fertility[i] + 0.65 * wet[i] + r * 0.55))];
+        for (let k = 0; k < 3; k++) {
+          const j = (i + k * 1031) % n;
+          const alpha = clamp((trees[i] - (k + grain[j] * 0.72) * 0.29) * 5);
+          if (!alpha) continue;
+          terrain.globalAlpha = alpha;
+          terrain.drawImage(
+            crown,
+            X(i) + (grain[(j + 72) % n] - 0.5) * 12 - 7,
+            Y(i) + (grain[(j + 809) % n] - 0.5) * 12 - 7,
+            14,
+            14,
+          );
+        }
+        terrain.globalAlpha = 1;
       }
     }
     terrain.lineCap = "round";

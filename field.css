@@ -324,3 +324,74 @@ h2 {
     font-size: 22px;
   }
 }
+#editions {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-bottom: 18px;
+}
+#editions a {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px;
+  color: #d0d9cb;
+  border-radius: 8px;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  font:
+    17px Georgia,
+    serif;
+}
+#editions small {
+  font: 12px monospace;
+  color: var(--mint);
+}
+#editions em {
+  display: block;
+  font:
+    12px Arial,
+    sans-serif;
+  margin-top: 5px;
+  color: #a5b9b3;
+}
+#editions a:hover {
+  background: #233c38;
+}
+#editions a[aria-current] {
+  background: #283e35;
+  border-color: #b89b63;
+  color: #ffe3a6;
+}
+.origins nav button:last-child {
+  display: none;
+}
+.origins #field {
+  object-fit: contain;
+}
+@media (max-width: 1060px) {
+  #editions em {
+    display: none;
+  }
+  #editions a {
+    font-size: 15px;
+    padding: 10px 5px;
+    gap: 5px;
+  }
+}
+@media (max-width: 760px) {
+  #editions {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  #editions a {
+    font:
+      13px Arial,
+      sans-serif;
+    padding: 7px;
+  }
+  #editions a:last-child {
+    grid-column: span 2;
+  }
+}
