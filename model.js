@@ -135,7 +135,11 @@
             (d.settled ? ".010" : ".003") +
             " · R′ " +
             fmt(d.resources),
-          "K is carrying capacity. Stocks are bounded from 0 to 1.",
+          "K includes nearby woodland (" +
+            fmt(d.woodland) +
+            "). Harvest pressure " +
+            fmt(d.extraction) +
+            ".",
         ),
       );
     }

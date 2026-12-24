@@ -37,7 +37,16 @@
       "Cellular settlement",
       ["iterations/07/delta.js", "iterations/07/field.js"],
     ],
-    ["Local rules", "Model explorer", ["delta.js", "field.js", "model.js"]],
+    [
+      "Local rules",
+      "Model explorer",
+      [
+        "iterations/08/delta.js",
+        "iterations/08/field.js",
+        "iterations/08/model.js",
+      ],
+    ],
+    ["Agent Hive", "Forest feedback", ["delta.js", "field.js", "model.js"]],
   ];
   const params = new URLSearchParams(location.search);
   const num = (i) => String(i + 1).padStart(2, "0");

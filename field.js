@@ -32,6 +32,7 @@ const options = {
   count: ["Agents", 10, 200, 90, 5, ""],
   range: ["Clearing radius", 20, 400, 250, 5, " px"],
   diffusion: ["Land diffusion", 0, 200, 100, 5, "%"],
+  harvest: ["Harvest pressure", 0, 200, 100, 5, "%"],
   population: ["Population", 80, 1200, 480, 20, ""],
   pace: ["Forest pace", 1, 8, 4, 1, "×"],
   growth: ["Regrowth", 0, 200, 80, 5, "%"],
@@ -97,7 +98,7 @@ function setMode(m) {
     : [
         ["population", "density", "resources"],
         ["radius", "impact", "pace", "growth"],
-        ["population", "density", "resources", "pace", "growth"],
+        ["population", "density", "resources", "harvest", "pace", "growth"],
       ][m].concat("diffusion")) {
     const [name, lo, hi, val, step, unit] = options[key],
       label = document.createElement("label");

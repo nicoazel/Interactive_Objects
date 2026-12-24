@@ -123,7 +123,10 @@ function watershed(W, H) {
     original = grid(),
     patch = grid(),
     reserve = grid(),
-    seedBank = grid();
+    seedBank = grid(),
+    woodland = grid(),
+    extraction = grid(),
+    micro = grid();
   const near = Array.from({ length: n }, (_, i) =>
     [
       i - 1,
@@ -152,8 +155,9 @@ function watershed(W, H) {
       60 * fbm(x / 67 + d, y / 67) -
       26 * sin(x * 0.021 + y * 0.018);
     grain[i] = rand();
-    patch[i] = fbm(x / 93 + 11, y / 93 + 23);
-    seedBank[i] = clamp(0.5 + 1.25 * fbm(x / 64 - 5, y / 64 + 3));
+    micro[i] = fbm(x / 24 + 16, y / 24 - 18);
+    patch[i] = fbm(x / 54 + 11, y / 54 + 23);
+    seedBank[i] = clamp(0.5 + 1.25 * fbm(x / 35 - 5, y / 35 + 3));
     fertility[i] = clamp(0.65 + 0.58 * fbm(x / 80, y / 80));
   }
   original.set(fertility);
@@ -187,13 +191,14 @@ function watershed(W, H) {
       0.32 +
         0.43 * fertility[i] +
         0.29 * wet[i] +
-        0.23 * patch[i] -
+        0.33 * patch[i] +
+        0.35 * micro[i] -
         0.63 * trail[i] -
         0.85 * built[i],
     );
     const vigor = resting[i] ? -0.19 : habitat + 0.76 * reserve[i] - 0.81;
     const recruitment =
-      (neighbors * 0.13 + seedBank[i] ** 5 * 0.005) * clamp(vigor * 3);
+      (neighbors * 0.105 + seedBank[i] ** 5 * 0.005) * clamp(vigor * 3);
     const loss =
       0.008 + 0.14 * clamp(-vigor * 3) + 0.05 * trail[i] + 0.06 * built[i];
     const next = !land
@@ -223,8 +228,47 @@ function watershed(W, H) {
     }
     trees.set(changeTree);
   }
+  // Two neighbor rings share harvesting pressure and access to timber.
+  const ring = grid(),
+    pressureRing = grid();
+  function catchments(s, m) {
+    if (m !== 2) {
+      extraction.fill(0);
+      woodland.fill(0);
+      return;
+    }
+    for (let i = 0; i < n; i++) {
+      let supply = 0,
+        use = 0;
+      for (const j of near[i]) {
+        supply += trees[j];
+        use += built[j] + settled[j] * min(1, pop[j]);
+      }
+      ring[i] = supply / near[i].length;
+      pressureRing[i] = use / near[i].length;
+    }
+    for (let i = 0; i < n; i++) {
+      let supply = 0,
+        use = 0;
+      for (const j of near[i]) {
+        supply += ring[j];
+        use += pressureRing[j];
+      }
+      woodland[i] = 0.55 * ring[i] + (0.45 * supply) / near[i].length;
+      extraction[i] = clamp(
+        (s.harvest ?? 100) *
+          0.01 *
+          (0.72 * built[i] +
+            0.42 * settled[i] +
+            0.55 * pressureRing[i] +
+            (0.34 * use) / near[i].length +
+            0.17 * trail[i]),
+      );
+    }
+  }
   // Update moisture, bank erosion, vegetation and occupation together at 4 Hz.
   function landscape(s, m, p) {
+    catchments(s, m);
     let dry = 0,
       cover = 0,
       lost = 0;
@@ -273,7 +317,7 @@ function watershed(W, H) {
       const pressure =
         clearing && i !== protectedCell
           ? s.impact * 0.001
-          : traffic[i] * (s.grazing ?? 90) * 0.00032;
+          : traffic[i] * 0.045 + extraction[i] * (0.055 + 0.36 * trees[i]);
       changeTree[i] = m === 0 ? 0 : succession(i, s, spread, land, pressure);
       if (pressure > 0 && land) lost++;
       const use = traffic[i];
@@ -296,7 +340,7 @@ function watershed(W, H) {
       cost[i] =
         z[i] < 0
           ? 8 + min(22, -z[i] * 0.4)
-          : (1 + trees[i] * 1.8 + wet[i] * 0.65 + max(0, z[i] - 90) * 0.004) *
+          : (1 + trees[i] * 2.35 + wet[i] * 0.65 + max(0, z[i] - 90) * 0.004) *
             (1 - 0.42 * trail[i]);
     }
     stats = {
@@ -331,7 +375,8 @@ function watershed(W, H) {
           0.13 +
             0.42 * fertility[i] +
             0.3 * wet[i] +
-            0.24 * trees[i] -
+            0.1 * trees[i] +
+            0.38 * woodland[i] -
             0.13 * built[i],
         )
       : 0;
@@ -366,6 +411,23 @@ function watershed(W, H) {
       stock += pop[i] * supply[i];
     }
     measures = [(100 * fixed) / total, cells, (100 * stock) / total];
+  }
+  // A damped lattice wave translates arrivals, departures and new occupation
+  // into a short-lived ripple. It affects the rendering only.
+  const ripple = grid(),
+    velocity = grid(),
+    occupied = grid();
+  function rippleStep() {
+    for (let i = 0; i < n; i++) {
+      let laplace = 0;
+      for (const j of cross[i]) laplace += ripple[j] - ripple[i];
+      const impulse =
+        0.45 * (pop[i] - lastMass[i]) + 0.6 * (settled[i] - occupied[i]);
+      velocity[i] =
+        0.89 * velocity[i] + 0.18 * laplace - 0.14 * ripple[i] + impulse;
+      occupied[i] = settled[i];
+    }
+    for (let i = 0; i < n; i++) ripple[i] += velocity[i];
   }
   function migrate(s) {
     const threshold = s.density / 100,
@@ -460,10 +522,14 @@ function watershed(W, H) {
       );
       pop[i] = mass;
     }
+    rippleStep();
     measure();
   }
   function reset(s, m) {
     clock = extraSteps = generation = 0;
+    ripple.fill(0);
+    velocity.fill(0);
+    occupied.fill(0);
     resting.fill(0);
     streak.fill(0);
     supply.fill(0);
@@ -593,17 +659,17 @@ function watershed(W, H) {
         // Permanent, scattered stem locations. Vary occupancy, never diameter.
         const crown =
           crowns[min(3, floor(2.45 * fertility[i] + 0.65 * wet[i] + r * 0.55))];
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; k < 4; k++) {
           const j = (i + k * 1031) % n;
-          const alpha = clamp((trees[i] - (k + grain[j] * 0.72) * 0.29) * 5);
+          const alpha = clamp((trees[i] - (k + grain[j] * 0.72) * 0.235) * 5);
           if (!alpha) continue;
           terrain.globalAlpha = alpha;
           terrain.drawImage(
             crown,
-            X(i) + (grain[(j + 72) % n] - 0.5) * 12 - 7,
-            Y(i) + (grain[(j + 809) % n] - 0.5) * 12 - 7,
-            14,
-            14,
+            X(i) + (grain[(j + 72) % n] - 0.5) * 10 - 4.5,
+            Y(i) + (grain[(j + 809) % n] - 0.5) * 10 - 4.5,
+            9,
+            9,
           );
         }
         terrain.globalAlpha = 1;
@@ -619,16 +685,90 @@ function watershed(W, H) {
           terrain.fillStyle = "#ffe5a2";
           terrain.fillRect(x, y, 8, 8);
         }
-        if (built[i] > 0.04) {
-          terrain.globalAlpha = built[i];
-          terrain.fillStyle = "#823332";
-          terrain.fillRect(x, y, 8, 8);
-          terrain.strokeStyle = "#ffdfb0";
-          terrain.strokeRect(x + 1, y + 1, 6, 6);
-        }
       }
     terrain.globalAlpha = 1;
     dirty = false;
+  }
+  // A shared density surface binds occupied cells into colonies. Splat compact
+  // radial kernels and contour the sum, so merging colonies share an edge.
+  const bloom = layer(),
+    pixels = bloom.createImageData(W, H),
+    field = new Float32Array(W * H),
+    active = [];
+  function hive(c) {
+    field.fill(0);
+    active.length = 0;
+    for (let i = 0; i < n; i++) {
+      if (!settled[i] && built[i] < 0.06) continue;
+      const x = (i % w) * 8 + 4,
+        y = floor(i / w) * 8 + 4;
+      const radius = settled[i]
+        ? 8 +
+          2.8 * clamp(pop[i]) +
+          1.2 * supply[i] +
+          1.6 * Math.tanh(ripple[i] * 2)
+        : 7;
+      const strength = settled[i] ? 1 : 0.36 * built[i];
+      const u = x + 1.35 * vx[i],
+        v = y + 1.35 * vy[i];
+      for (let b = max(0, floor(v - radius)); b < min(H, v + radius); b++)
+        for (let a = max(0, floor(u - radius)); a < min(W, u + radius); a++) {
+          const q = 1 - ((a - u) ** 2 + (b - v) ** 2) / (radius * radius);
+          if (q <= 0) continue;
+          const j = a + b * W;
+          if (!field[j]) active.push(j);
+          field[j] += strength * q * q;
+        }
+    }
+    pixels.data.fill(0);
+    for (const j of active) {
+      const f = field[j],
+        a = j % W,
+        b = floor(j / W);
+      const i = cell(a, b);
+      if (z[i] < 0) continue;
+      const rim = clamp(1 - abs(f - 0.32) * 8);
+      const band =
+        0.5 + 0.5 * sin(11 * f + 4 * supply[i] + 1.6 * pop[i] + ripple[i] * 6);
+      const k = j * 4;
+      pixels.data[k] = 186 + 66 * band + 56 * rim;
+      pixels.data[k + 1] = 43 + 50 * band + 121 * rim + 45 * supply[i];
+      pixels.data[k + 2] = 54 + 32 * band + 39 * rim;
+      pixels.data[k + 3] = 245 * clamp(f * 5);
+    }
+    bloom.putImageData(pixels, 0, 0);
+    c.drawImage(bloom.canvas, 0, 0);
+    // Sample the surface on a staggered hexagonal lattice. Warp it with net
+    // migration and the change in local stock. The automaton itself stays square.
+    for (let row = 0; row * 5.2 < H; row++)
+      for (let col = 0; col * 6 < W; col++) {
+        const x = col * 6 + (row % 2) * 3,
+          y = row * 5.2;
+        const i = cell(x, y),
+          f = field[floor(y) * W + x];
+        if (f < 0.49 || z[i] <= 0) continue;
+        const wave = Math.tanh(ripple[i] * 3);
+        const r = 2.25 + 0.63 * clamp(f - 0.4) + 0.48 * wave;
+        const u = x + 0.65 * vx[i],
+          v = y + 0.65 * vy[i] + 1.2 * wave;
+        c.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const angle = ((k + 0.5) * PI) / 3;
+          c.lineTo(u + r * cos(angle), v + r * sin(angle));
+        }
+        c.closePath();
+        c.fillStyle =
+          "hsl(" +
+          (3 + 37 * supply[i]) +
+          " 88% " +
+          (32 + 18 * clamp(f / 2) + 18 * supply[i] + 11 * wave) +
+          "%)";
+        c.fill();
+        c.strokeStyle = "#ffeeb0";
+        c.lineWidth = 0.62;
+        c.stroke();
+        if (f > 1) dot(c, u, v, 0.45 + clamp(pop[i]) * 0.86, "#fff7c6");
+      }
   }
   function draw(c, m, p, s) {
     if (pulse && clock - pulse.start >= 100) {
@@ -644,19 +784,13 @@ function watershed(W, H) {
         if (pop[i] < 0.012) continue;
         const x = (i % w) * 8,
           y = floor(i / w) * 8;
-        if (settled[i]) {
-          c.fillStyle = "#ef5135";
-          c.fillRect(x, y, 8, 8);
-          c.fillStyle = "#fff1bc";
-          c.fillRect(x + 1, y + 1, 6, 2);
-          c.fillRect(x + 1, y + 2, 2, 5);
-        } else {
-          c.globalAlpha = clamp(Math.sqrt(pop[i]) * 1.24);
-          c.fillStyle = streak[i] ? "#fffce4" : "#ffb333";
-          c.fillRect(x, y, 8, 8);
-        }
-        c.globalAlpha = 1;
+        if (settled[i]) continue;
+        c.globalAlpha = clamp(Math.sqrt(pop[i]) * 0.96);
+        c.fillStyle = streak[i] ? "#fffce4" : "#ffb333";
+        c.fillRect(x, y, 8, 8);
       }
+      c.globalAlpha = 1;
+      hive(c);
     }
     if ((m === 1 && p) || (m !== 1 && pulse && clock - pulse.start < 100)) {
       c.strokeStyle = "#fffde1";
@@ -714,6 +848,8 @@ function watershed(W, H) {
       trees: trees[i],
       prevTrees: lastCover[i],
       reserve: reserve[i],
+      woodland: woodland[i],
+      extraction: extraction[i],
       resting: !!resting[i],
       wet: wet[i],
       prevWet: lastWet[i],
