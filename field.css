@@ -268,3 +268,59 @@ input {
     font-size: 21px;
   }
 }
+#atlas {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  background: #102522d9;
+  padding: 8px 13px;
+  color: #fff1ce;
+  border-radius: 8px;
+  font:
+    italic 16px Georgia,
+    serif;
+  pointer-events: none;
+}
+body {
+  background: #0d1d1d;
+  color: #ffefd1;
+  --mint: #eacc84;
+  --line: #384a44;
+}
+aside,
+.transport,
+nav {
+  background: #172b29;
+}
+h1,
+h2 {
+  font-family: Georgia, serif;
+  font-weight: normal;
+}
+h1 {
+  font-size: 30px;
+}
+h2 {
+  font-size: 22px;
+}
+[aria-pressed="true"] {
+  background: #f0d89d;
+  color: #243934;
+}
+#legend i {
+  background: #9cce68;
+}
+#plots canvas {
+  height: clamp(40px, 4vw, 68px);
+}
+#sliders {
+  gap: 14px;
+}
+@media (max-width: 640px) {
+  #atlas {
+    display: none;
+  }
+  h1 {
+    font-size: 22px;
+  }
+}

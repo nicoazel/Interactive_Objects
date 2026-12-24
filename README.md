@@ -13,3 +13,11 @@ Each chart shows up to 60 simulated seconds, sampled four times per second. Newe
 - Ecosystem tracks average speed, average plant health and the percentage being grazed. An agent within 18 pixels of a plant triggers grazing at the configured rate. Multiple grazers do not compound the rate. Vegetation recovers outside grazing areas. Agents follow a moving target and local currents independently of plant health.
 
 This is a generative sketch. All rates and units are illustrative.
+
+## The Amber Delta
+
+The three modes share a seeded, procedurally drawn watershed. Recursive branches form tree crowns and town streets. Altitude determines where towns and initial forest stands appear. The terrain is illustrative and agents can cross water.
+
+A 200 × 132 Gray–Scott simulation runs at 30 iterations per simulated second. Reaction feed sets the replenishment coefficient in thousandths (36 means 0.036). Try changing it while following the paired contours. Gold and turquoise show the same field over land and water. The attractor and a sample of the swarm seed the field. Local gradients steer the swarm in turn. Village centers brighten with local concentration. Street layouts stay fixed.
+
+The graphs retain their original measures. The reaction field affects movement and grazing indirectly. Reset restores the initial chemical pattern and generates a new population.

@@ -16,55 +16,8 @@ for (let i = 0; i < 14; i++)
     (i * 360) / 14 +
     ')"/>';
 
-// Pre-render branching botanical sprites at high resolution.
-function leaf(hue, k) {
-  const sprite = document.createElement("canvas");
-  sprite.width = sprite.height = 144;
-  const c = sprite.getContext("2d");
-  c.translate(72, 72);
-  for (let j = 0; j < 12; j++) {
-    c.rotate(2.4);
-    let len = 32 + random() * 34;
-    c.strokeStyle = "hsl(" + hue + " 45% 38%)";
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(0, len);
-    c.stroke();
-    for (let i = 1; i <= 8; i++) {
-      for (const side of [-1, 1]) {
-        c.fillStyle =
-          "hsl(" +
-          (hue + i * 1.6) +
-          " 58% " +
-          (16 + i * 3.7 + random() * 15) +
-          "%)";
-        c.beginPath();
-        c.ellipse(
-          side * 4,
-          (i * len) / 9,
-          k % 2 ? 2.6 : 3.6,
-          5 + 3 * sin(i * 0.38),
-          -side * 0.8,
-          0,
-          PI * 2,
-        );
-        c.fill();
-      }
-    }
-  }
-  return sprite;
-}
-const leaves = [78, 114, 138, 157, 165, 181].map(leaf);
-const bg = document.createElement("canvas");
-bg.width = W;
-bg.height = H;
-const g = bg.getContext("2d");
-g.fillStyle = "#061114";
-g.fillRect(0, 0, W, H);
-g.fillStyle = "#203235";
-for (let x = 0; x < W; x += 20)
-  for (let y = 0; y < H; y += 20) g.fillRect(x, y, 1.4, 1.4);
-
+const delta = watershed(W, H),
+  leaves = delta.crowns;
 let mode,
   agents,
   plants,
@@ -80,6 +33,7 @@ let mode,
 const swarm = () => mode !== 1,
   forest = () => mode !== 0;
 const options = {
+  feed: ["Reaction feed", 22, 60, 36, 1, " ‰"],
   population: ["Agents", 80, 1200, 480, 20, ""],
   pull: ["Attraction", 0, 200, 100, 5, "%"],
   growth: ["Regrowth", 0, 200, 80, 5, "%"],
@@ -132,7 +86,7 @@ function setMode(m) {
     ["population", "pull", "space"],
     ["radius", "impact", "growth"],
     ["population", "grazing", "growth"],
-  ][m]) {
+  ][m].concat("feed")) {
     const [name, lo, hi, val, step, unit] = options[key],
       label = document.createElement("label");
     label.innerHTML =
@@ -167,9 +121,7 @@ function agent() {
     y,
     u: cos(a) * 2,
     v: sin(a) * 2,
-    trail: new Float64Array(20)
-      .fill(x)
-      .map((v, i) => (i % 2 ? y : v)),
+    trail: new Float64Array(20).fill(x).map((v, i) => (i % 2 ? y : v)),
   };
 }
 function plant(x, y) {
@@ -184,12 +136,13 @@ function plant(x, y) {
     size: 21 + random() * 33 + richness * 26,
     h: 0.65 + random() * 0.35,
     img: leaves[
-      Math.floor((0.5 + 0.28 * richness + 0.42 * (random() - 0.5)) * 6)
+      Math.floor((0.5 + 0.28 * richness + 0.42 * (random() - 0.5)) * 4)
     ],
     hit: false,
   };
 }
 function reset() {
+  delta.reset();
   agents = [];
   plants = [];
   pointer = burst = null;
@@ -200,7 +153,7 @@ function reset() {
     for (let x = 0; x < W; x += 23)
       for (let y = 0; y < H; y += 23) {
         let p = plant(x + random() * 22, y + random() * 22);
-        if (p.size > 24) plants.push(p);
+        if (p.size > 24 && delta.at(p.x, p.y) > 10) plants.push(p);
       }
   step();
   render();
@@ -267,6 +220,10 @@ function step() {
       const flow = sin(0.012 * x + t * 0.72) + cos(0.014 * y - t * 0.53);
       fx += (dx * pull - dy * 0.105) / r + 0.115 * cos(flow * 2);
       fy += (dy * pull + dx * 0.105) / r + 0.115 * sin(flow * 2);
+      const sx = delta.signal(x + 5, y) - delta.signal(x - 5, y),
+        sy = delta.signal(x, y + 5) - delta.signal(x, y - 5);
+      fx += 0.32 * sx - 0.23 * sy;
+      fy += 0.32 * sy + 0.23 * sx;
       if (burst) {
         let dx = x - burst.x,
           dy = y - burst.y,
@@ -341,6 +298,7 @@ function step() {
     }
     health += p.h;
   }
+  delta.advance(agents, tx, ty, settings.feed, tick);
   const n = agents.length,
     k = 100 / plants.length;
   metrics =
@@ -359,11 +317,12 @@ function step() {
   }
 }
 function render() {
-  ctx.drawImage(bg, 0, 0);
+  ctx.drawImage(delta.terrain, 0, 0);
   for (const p of plants) {
-    let s = p.size * (0.06 + 0.94 * p.h);
+    let s = 0.81 * p.size * (0.06 + 0.94 * p.h);
     ctx.drawImage(p.img, p.x - s / 2, p.y - s / 2, s, s);
   }
+  delta.overlay(ctx, tick / 60);
   ctx.lineCap = "round";
   for (let j = 3; j >= 0 && agents.length; j--) {
     ctx.beginPath();
@@ -378,10 +337,11 @@ function render() {
           ctx.lineTo(tr[l], tr[l + 1]);
       }
     }
-    ctx.strokeStyle = ["#fff0b7", "#ffa149ed", "#ff762590", "#ff611831"][j];
-    ctx.lineWidth = [3.3, 2.65, 1.7, 1][j];
+    ctx.strokeStyle = ["#fffde4", "#ffbe4aff", "#f75a22dc", "#962c2c77"][j];
+    ctx.lineWidth = [3.5, 3, 2, 1.3][j];
     ctx.stroke();
   }
+  delta.sky(ctx, tick / 60);
   const t = (tick - 1) / 60;
   const x = pointer?.x ?? 500 + 320 * sin(t * 0.51),
     y = pointer?.y ?? 330 + 210 * cos(t * 0.77);
@@ -451,12 +411,15 @@ field.onpointerleave = () => (pointer = null);
 field.onpointerdown = (e) => {
   point(e);
   if (swarm()) burst = { ...pointer, life: 24 };
-  else plants.push({ ...plant(pointer.x, pointer.y), protected: true, size: 58 });
+  else
+    plants.push({ ...plant(pointer.x, pointer.y), protected: true, size: 58 });
   render();
 };
 function play(stopped) {
   paused = stopped;
-  $("#pause").textContent = paused ? "▶︎" : "Ⅱ";
+  $("#pause").innerHTML = paused
+    ? '<svg width="14" height="14" viewBox="0 0 14 14"><path fill="currentColor" d="M2 0L14 7 2 14Z"/></svg>'
+    : "Ⅱ";
   $("#pause").ariaLabel = paused ? "Resume" : "Pause";
   $("#status").innerHTML = paused ? "Paused" : "<i></i> Live simulation";
 }
