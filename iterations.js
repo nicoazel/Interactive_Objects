@@ -58,8 +58,13 @@
     [
       "Desire paths",
       "Traces of migration",
-      ["delta.js", "field.js", "model.js"],
+      [
+        "iterations/10/delta.js",
+        "iterations/10/field.js",
+        "iterations/10/model.js",
+      ],
     ],
+    ["Passages", "Waves and ground", ["delta.js", "field.js", "model.js"]],
   ];
   const params = new URLSearchParams(location.search);
   const num = (i) => String(i + 1).padStart(2, "0");

@@ -32,7 +32,7 @@ const options = {
   count: ["Agents", 10, 200, 90, 5, ""],
   range: ["Clearing radius", 20, 400, 250, 5, " px"],
   diffusion: ["Land diffusion", 0, 200, 100, 5, "%"],
-  memory: ["Trail half-life", 2, 40, 12, 1, " s"],
+  memory: ["Path half-life", 5, 120, 42, 1, " s"],
   harvest: ["Harvest pressure", 0, 200, 100, 5, "%"],
   population: ["Population", 80, 1200, 480, 20, ""],
   pace: ["Forest pace", 1, 8, 4, 1, "×"],
@@ -49,7 +49,7 @@ function setMode(m) {
     (swarm()
       ? '<span><i style="background:' +
         gold +
-        '"></i>Travelers</span><span><i style="background:#fffce4"></i>Gathering</span><span><i style="background:#ef5135"></i>Settled</span>'
+        '"></i>Migration waves</span><span><i style="background:#fffce4"></i>Gathering</span><span><i style="background:#ef5135"></i>Settled</span>'
       : "") + (m === 1 ? "<span><i></i>Canopy</span>" : "");
   $("#hint").textContent =
     m === 1 ? "Move to clear · Click to plant" : "Click to replenish resources";

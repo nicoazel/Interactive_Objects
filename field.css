@@ -326,7 +326,7 @@ h2 {
 }
 #editions {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 6px;
   margin-bottom: 18px;
 }
@@ -395,7 +395,7 @@ h2 {
 
 @media (max-width: 1190px) and (min-width: 761px) {
   #editions {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 aside[hidden] {

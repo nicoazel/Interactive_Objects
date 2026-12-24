@@ -71,8 +71,13 @@ const hive = vm.runInNewContext(
     "\nwatershed(1000,660)",
   { document },
 );
+const archived = vm.runInNewContext(
+  fs.readFileSync(require.resolve("../iterations/10/delta.js"), "utf8") +
+    "\nwatershed(1000,660)",
+  { document },
+);
 const options = { ...settings, memory: 2 };
-for (const engine of [hive, model]) engine.reset(options, 2);
+for (const engine of [hive, archived]) engine.reset(options, 2);
 for (let t = 0; t < 180; t++) {
   if (t === 50) options.population = 160;
   if (t === 110) {
@@ -80,10 +85,44 @@ for (let t = 0; t < 180; t++) {
     options.memory = 40;
   }
   assert.deepEqual(
-    [...model.advance(options, 2, null)],
+    [...archived.advance(options, 2, null)],
     [...hive.advance(options, 2, null)],
   );
 }
 console.log(
   "Passed: population and trail sliders preserve Agent Hive outcomes",
 );
+
+// A persistent path should change both the ground and the subsequent flow.
+function landscapeRun(memory) {
+  const cfg = { ...settings, memory };
+  model.reset(cfg, 2);
+  let peak = 0,
+    rest = 0;
+  for (let t = 0; t < 360; t++) {
+    model.advance(cfg, 2, null);
+    if (t % 10 === 9)
+      for (let x = 0; x < 1000; x += 16)
+        for (let y = 0; y < 660; y += 16) {
+          const { phase } = model.ledger({ x, y });
+          if (phase >= 25) peak++;
+          if (phase > 0 && phase < 25) rest++;
+        }
+  }
+  assert(peak > 0 && rest > 0);
+  let wear = 0,
+    pop = [];
+  for (let x = 0; x < 1000; x += 8)
+    for (let y = 0; y < 660; y += 8) {
+      const c = model.ledger({ x, y });
+      assert(c.trail >= 0 && c.trail <= 1);
+      wear += c.trail;
+      pop.push(c.after);
+    }
+  return { wear, pop };
+}
+const brief = landscapeRun(5),
+  long = landscapeRun(120);
+assert(long.wear > brief.wear);
+assert.notDeepEqual(long.pop, brief.pop);
+console.log("Passed: migration waves, recovery, soil wear and route feedback");

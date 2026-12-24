@@ -166,7 +166,7 @@
     rows.push(
       row(
         "Terrain",
-        "height = bed − 10W",
+        "height = bed − 10W − 3T",
         "Bed " +
           fmt(d.prevBed) +
           " → " +
@@ -181,6 +181,16 @@
           "Occupation",
           "B′ = B + rate × (demand − B)",
           "Built " + fmt(d.built) + " · trail " + fmt(d.trail),
+        ),
+      );
+    if (mode !== 1)
+      rows.unshift(
+        row(
+          "Migration · " +
+            (d.phase >= 25 ? "Wave" : d.phase ? "Recovery" : "Building"),
+          "T = strongest adjacent path",
+          "Wear " + fmt(d.trail) + " · pressure " + fmt(d.charge),
+          "A wave starts above 0.46 pressure with local mass above 0.04. Ground wear attracts later movement.",
         ),
       );
     $("#readout").innerHTML = rows.join("");

@@ -307,7 +307,8 @@ function watershed(W, H) {
           0.07 * diff +
           slopeFlow +
           0.027 * (clamp(0.78 - z[i] / 115) - wet[i]) -
-          0.009 * built[i] +
+          0.009 * built[i] -
+          0.006 * trail[i] +
           0.002 * trees[i],
       );
       const land = z[i] > 0;
@@ -320,8 +321,7 @@ function watershed(W, H) {
           : traffic[i] * 0.045 + extraction[i] * (0.055 + 0.36 * trees[i]);
       changeTree[i] = m === 0 ? 0 : succession(i, s, spread, land, pressure);
       if (pressure > 0 && land) lost++;
-      const use = traffic[i];
-      trail[i] = land ? clamp(trail[i] * 0.996 + use * 0.062) : 0;
+
       const demand = land && settled[i] ? clamp(0.4 + pop[i] * 0.65) : 0;
       built[i] = clamp(
         built[i] + (demand - built[i]) * (land ? (demand ? 0.14 : 0.025) : 0.3),
@@ -336,7 +336,7 @@ function watershed(W, H) {
       wet[i] = water[i];
       bed[i] += change[i];
       trees[i] = changeTree[i];
-      z[i] = bed[i] - wet[i] * 10;
+      z[i] = bed[i] - wet[i] * 10 - 3 * trail[i];
       cost[i] =
         z[i] < 0
           ? 8 + min(22, -z[i] * 0.4)
@@ -434,7 +434,7 @@ function watershed(W, H) {
   // as its cell, including the probability of remaining in place.
   const travelers = [],
     heads = new Int32Array(n),
-    paths = new Map();
+    eventAge = grid();
   const mapLayer = layer();
   let pathSeed = 1;
   function sample() {
@@ -457,6 +457,7 @@ function watershed(W, H) {
       travelers.push({
         i,
         route: new Int32Array(11).fill(i),
+        glow: 0,
         dx: sample() * 3 - 1.5,
         dy: sample() * 3 - 1.5,
       });
@@ -471,51 +472,135 @@ function watershed(W, H) {
   }
   function follow(i, rate, sum) {
     for (let k = heads[i]; k >= 0; k = travelers[k].next) {
-      if (sample() >= rate) continue;
       const t = travelers[k];
+      t.prevGlow = t.glow;
+      t.glow = max(eventAge[i], t.glow * 0.65);
+      if (sample() >= rate) continue;
       let r = sample() * sum,
         j = 0;
       while (j < near[i].length - 1 && (r -= weights[j]) > 0) j++;
       t.i = t.route[0] = near[i][j];
     }
   }
+  // Store one undirected link per neighboring pair, using the four forward
+  // offsets of each cell. Both directions wear the same strip of soil.
+  const links = new Float32Array(4 * n),
+    crossings = new Float32Array(4 * n);
+  const offsets = [1, w - 1, w, w + 1];
+  function edge(i, j) {
+    const gap = abs(i - j);
+    return min(i, j) * 4 + (gap === 1 ? 0 : gap - w + 2);
+  }
+  const bearingX = new Float32Array(4 * n),
+    bearingY = new Float32Array(4 * n),
+    distanceCost = new Float32Array(4 * n);
+  for (let i = 0; i < n; i++)
+    for (const j of near[i])
+      if (j > i) {
+        const key = edge(i, j),
+          dx = X(j) - X(i),
+          dy = Y(j) - Y(i),
+          length = Math.hypot(dx, dy);
+        bearingX[key] = dx / length;
+        bearingY[key] = dy / length;
+        distanceCost[key] = (length - 8) * 0.083;
+      }
   function wear(s) {
-    const decay = Math.pow(0.5, 1 / (6 * (s.memory ?? 12)));
-    for (const [key, value] of paths) {
-      if (value < 0.24) paths.delete(key);
-      else paths.set(key, value * decay);
+    const decay = Math.pow(0.5, 1 / (6 * (s.memory ?? 42)));
+    trail.fill(0);
+    for (let key = 0; key < links.length; key++) {
+      const i = key >> 2,
+        j = i + offsets[key % 4];
+      if (!links[key] && !crossings[key]) continue;
+      const flow = crossings[key];
+      // Saturating compaction favors repeated concentrated flow. Flooding
+      // erases the path, while forest regrowth speeds up soil recovery.
+      const old = links[key] * decay ** (1 + 0.6 * (trees[i] + trees[j]));
+      const value =
+        z[i] > 0 && z[j] > 0
+          ? old + ((1 - old) * 0.083 * flow * flow) / (0.055 + flow * flow)
+          : 0;
+      links[key] = value;
+      trail[i] = max(trail[i], value);
+      trail[j] = max(trail[j], value);
     }
-    // Record completed segments only, never draw ahead of the traveler.
-    for (const { route } of travelers) {
-      const i = route[2],
-        j = route[1];
-      if (i === j || z[i] <= 0 || z[j] <= 0) continue;
-      const key = min(i, j) * n + max(i, j);
-      paths.set(key, min(15, (paths.get(key) || 0) + 1));
+    crossings.fill(0);
+  }
+  // Pressure builds in mobile concentrations. Active neighbors recruit a
+  // moving front, followed by a refractory interval before the next release.
+  const charge = grid(),
+    phase = new Uint8Array(n),
+    phaseNext = new Uint8Array(n);
+  function mobilize() {
+    for (let i = 0; i < n; i++) {
+      if (phase[i] || settled[i]) {
+        phaseNext[i] = settled[i] ? 0 : phase[i] - 1;
+        charge[i] = 0;
+        continue;
+      }
+      let front = 0;
+      for (const j of near[i]) if (phase[j] >= 30) front++;
+      charge[i] =
+        0.92 * charge[i] +
+        min(0.35, pop[i]) * (0.34 + 1.2 * front) +
+        0.35 * max(0, pop[i] - lastMass[i]);
+      phaseNext[i] = charge[i] > 0.46 && pop[i] > 0.04 ? 32 : 0;
     }
+    phase.set(phaseNext);
+    for (let i = 0; i < n; i++)
+      eventAge[i] = phase[i] >= 27 ? 1 : eventAge[i] * 0.52;
+  }
+  // Cache the luminous envelope of the wave on the same simulation
+  // cadence as the migration kernel. Isolated movements stay dim.
+  function drawWave(c) {
+    c.save();
+    c.globalCompositeOperation = "screen";
+    for (let i = 0; i < n; i++) {
+      if (phase[i] < 25 || pop[i] < 0.01 || settled[i]) continue;
+      const r = 14 + clamp(pop[i]) * 10;
+      const gradient = c.createRadialGradient(X(i), Y(i), 0, X(i), Y(i), r);
+      gradient.addColorStop(0, "#ffa528");
+      gradient.addColorStop(1, "#ff781000");
+      c.globalAlpha = (clamp(pop[i] * 3) * 0.27 * (phase[i] - 24)) / 8;
+      c.fillStyle = gradient;
+      c.fillRect(X(i) - r, Y(i) - r, r * 2, r * 2);
+    }
+    c.restore();
   }
   function drawPaths(c) {
+    c.save();
     c.lineCap = "round";
-    for (let band = 0; band < 4; band++) {
+    // Compacted margins, exposed earth, and a pale center on the oldest tracks.
+    for (let band = 0; band < 5; band++) {
       c.beginPath();
-      for (const [key, value] of paths) {
-        if ((value < 1.3 ? 0 : value < 3 ? 1 : value < 6 ? 2 : 3) !== band)
-          continue;
-        const i = floor(key / n),
-          j = key % n;
+      for (let key = 0; key < links.length; key++) {
+        const wear = links[key];
+        if (wear < 0.05 || min(4, floor(wear ** 0.72 * 5)) !== band) continue;
+        const i = key >> 2,
+          j = i + offsets[key % 4];
         if (z[i] <= 0 || z[j] <= 0) continue;
         c.moveTo(X(i), Y(i));
-        c.lineTo(X(j), Y(j));
+        c.quadraticCurveTo(
+          (X(i) + X(j)) / 2 + grain[i] * 2 - 1,
+          (Y(i) + Y(j)) / 2 + grain[j] * 2 - 1,
+          X(j),
+          Y(j),
+        );
       }
-      c.lineWidth = 1.8 + band * 0.62;
-      c.strokeStyle = ["#341b1018", "#39191250", "#361a148c", "#301715b0"][
-        band
-      ];
+      c.globalAlpha = 0.36 + 0.15 * band;
+      c.lineWidth = 2.6 + band * 0.8;
+      c.strokeStyle = "#49351fac";
       c.stroke();
-      c.lineWidth = 0.64 + band * 0.55;
-      c.strokeStyle = ["#ffd29422", "#ffc17550", "#ffbe68a0", "#ffda8d"][band];
+      c.lineWidth = 1.15 + band * 0.59;
+      c.strokeStyle = "#b68b54";
       c.stroke();
+      if (band > 0) {
+        c.lineWidth = 0.5 + band * 0.35;
+        c.strokeStyle = "#f2dba0";
+        c.stroke();
+      }
     }
+    c.restore();
   }
   // Quadratic interpolation through adjacent cell centers smooths each turn.
   function travel(c) {
@@ -530,12 +615,15 @@ function watershed(W, H) {
       const r = t.route;
       t.x = a * X(r[2]) + b * X(r[1]) + d * X(r[0]) + t.dx;
       t.y = a * Y(r[2]) + b * Y(r[1]) + d * Y(r[0]) + t.dy;
-      t.visible = !settled[t.i] || r[0] !== r[1] || r[1] !== r[2];
+      t.intensity = mix(t.prevGlow || 0, t.glow, u);
+      t.visible =
+        t.intensity > 0.09 && (!settled[t.i] || r[0] !== r[1] || r[1] !== r[2]);
     }
     for (let band = 3; band >= 0; band--) {
       c.beginPath();
       for (const t of travelers) {
         const r = t.route;
+        if (!t.visible || t.intensity < band * 0.22) continue;
         if (band === 0) c.moveTo(t.x, t.y);
         else
           c.moveTo(
@@ -561,9 +649,11 @@ function watershed(W, H) {
     }
     for (const t of travelers)
       if (t.visible) {
+        c.globalAlpha = t.intensity;
         dot(c, t.x, t.y, 3.25, "#311519bc");
         dot(c, t.x, t.y, 2.55, streak[t.i] ? "#fff" : "#ffb734");
         dot(c, t.x - 0.3, t.y - 0.3, 1.6, "#fffbd3");
+        c.globalAlpha = 1;
       }
   }
   function migrate(s) {
@@ -574,7 +664,7 @@ function watershed(W, H) {
       total = s.population;
     }
     syncTravelers();
-    wear(s);
+    mobilize();
     generation++;
     gates.density = threshold;
     gates.resources = need;
@@ -605,7 +695,7 @@ function watershed(W, H) {
         2.9 * min(mass, 0.55) -
         3.2 * max(0, mass - 0.62) -
         0.65 * settled[i] +
-        0.45 * trail[i] -
+        0.18 * trail[i] -
         0.32 * cost[i];
     }
     next.fill(0);
@@ -619,7 +709,8 @@ function watershed(W, H) {
       }
       const rate = settled[i]
         ? 0.003 + 0.48 * max(0, 1 - 0.74 / mass)
-        : min(0.9, 0.85 / (0.7 + 0.22 * cost[i])) * (streak[i] ? 0.38 : 1);
+        : min(0.96, (phase[i] >= 25 ? 1.15 : 0.44) / (0.7 + 0.22 * cost[i])) *
+          (streak[i] ? 0.38 : 1);
       const moving = mass * rate,
         staying = mass - moving;
       outflow[i] = moving;
@@ -629,21 +720,30 @@ function watershed(W, H) {
       let sum = 0,
         k = 0;
       for (const j of near[i]) {
-        const dx = (j % w) - (i % w),
-          dy = floor(j / w) - floor(i / w);
-        const dir = (dx * vx[i] + dy * vy[i]) * (dx && dy ? 0.707 : 1);
+        const key = edge(i, j),
+          sign = j > i ? 1 : -1;
+        const dir = sign * (bearingX[key] * vx[i] + bearingY[key] * vy[i]);
         const grade = abs(z[i] - z[j]);
+        const boundary = near[j].length < 8 ? 0.48 : 0;
         const score =
-          appeal[j] + 2.35 * dir - 0.052 * grade - (dx && dy ? 0.36 : 0);
+          appeal[j] +
+          1.2 * links[key] +
+          2.2 * dir -
+          0.052 * grade -
+          distanceCost[key] -
+          boundary;
         sum += weights[k++] = Math.exp(max(-35, score));
       }
       if (heads[i] >= 0) follow(i, rate, sum);
       k = 0;
       for (const j of near[i]) {
         const amount = (moving * weights[k++]) / sum;
+        const key = edge(i, j),
+          signed = j > i ? amount : -amount;
+        crossings[key] += amount;
         next[j] += amount;
-        mx[j] += amount * ((j % w) - (i % w));
-        my[j] += amount * (floor(j / w) - floor(i / w));
+        mx[j] += signed * bearingX[key];
+        my[j] += signed * bearingY[key];
       }
       traffic[i] += moving * 0.37 + settled[i] * mass * 0.08;
     }
@@ -652,7 +752,7 @@ function watershed(W, H) {
       const a = mx[i],
         b = my[i];
       lastCapacity[i] = capacity(i);
-      const norm = max(0.4 * mass, Math.sqrt(a * a + b * b), 1e-12);
+      const norm = max(0.54 * mass, Math.sqrt(a * a + b * b), 1e-12);
       vx[i] = a / norm;
       vy[i] = b / norm;
       supply[i] = clamp(
@@ -662,12 +762,17 @@ function watershed(W, H) {
       );
       pop[i] = mass;
     }
+    wear(s);
     rippleStep();
     measure();
   }
   function reset(s, m) {
     travelers.length = 0;
-    paths.clear();
+    links.fill(0);
+    crossings.fill(0);
+    charge.fill(0);
+    phase.fill(0);
+    eventAge.fill(0);
     pathSeed = 1986;
     clock = extraSteps = generation = 0;
     ripple.fill(0);
@@ -792,6 +897,7 @@ function watershed(W, H) {
       }
     }
     terrain.putImageData(map, 0, 0);
+    drawPaths(terrain);
     for (let i = 0; i < n; i++) {
       const r = grain[i],
         x = X(i) + (grain[(i + 77) % n] - 0.5) * 10,
@@ -821,17 +927,6 @@ function watershed(W, H) {
         terrain.globalAlpha = 1;
       }
     }
-    // Broad ground wear sits under the finer individual routes.
-    for (let i = 0; i < n; i++)
-      if (z[i] > 0) {
-        const x = (i % w) * 8,
-          y = floor(i / w) * 8;
-        if (trail[i] > 0.08) {
-          terrain.globalAlpha = trail[i] * 0.38;
-          terrain.fillStyle = "#ffe5a2";
-          terrain.fillRect(x, y, 8, 8);
-        }
-      }
     terrain.globalAlpha = 1;
     dirty = false;
   }
@@ -926,11 +1021,11 @@ function watershed(W, H) {
       if (dirty) paint();
       mapLayer.drawImage(terrain.canvas, 0, 0);
       if (m !== 1) {
-        drawPaths(mapLayer);
         for (let i = 0; i < n; i++) {
           if (streak[i] && !settled[i])
             dot(mapLayer, X(i), Y(i), 4, "#fffbd987");
         }
+        drawWave(mapLayer);
         hive(mapLayer);
       }
     }
@@ -1001,6 +1096,8 @@ function watershed(W, H) {
       prevBed: lastBed[i],
       runoff: runoff[i],
       trail: trail[i],
+      phase: phase[i],
+      charge: charge[i],
       built: built[i],
     };
   }

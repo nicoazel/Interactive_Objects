@@ -17,13 +17,22 @@ Choose an edition in the top row to start a fresh run. The index keeps the selec
 | [07 Thresholds](https://nicoazel.github.io/Interactive_Objects/?v=07) | 950ab0a | Cellular migration and settlement |
 | [08 Local rules](https://nicoazel.github.io/Interactive_Objects/?v=08) | ce0d96b | Coupled equations and cell inspector |
 | [09 Agent Hive](https://nicoazel.github.io/Interactive_Objects/?v=09) | 60fb250 | Settlement ripples and forest feedback |
-| [10 Desire paths](https://nicoazel.github.io/Interactive_Objects/?v=10) | Current | Individual travelers and lasting routes |
+| [10 Desire paths](https://nicoazel.github.io/Interactive_Objects/?v=10) | 57384eb | Individual travelers and lasting routes |
+| [11 Passages](https://nicoazel.github.io/Interactive_Objects/?v=11) | Current | Worn ground and migration waves |
 
-Origins runs the original JavaScript classes through a Canvas drawing adapter with playback, responsive sizing and measurements. The forest includes the tree sites inside the original viewport. Editions 02 through 09 use archived simulation scripts with a shared page layout. Earlier editions retain their original tree growth rules.
+Origins runs the original JavaScript classes through a Canvas drawing adapter with playback, responsive sizing and measurements. The forest includes the tree sites inside the original viewport. Editions 02 through 10 use archived simulation scripts with a shared page layout. Earlier editions retain their original tree growth rules.
 
 To add an edition, first copy the current simulation scripts into a numbered directory under iterations. Update their entry in iterations.js to point there and append the new entry. Keep the existing numbers stable.
 
-## Desire paths
+## Passages
+
+Look for amber waves of movement and the earth-colored paths that remain after they pass. The ground records every population transfer in both directions along a link. Individual travelers sample that flow. Changing **Path half-life** affects future migration, soil and vegetation.
+
+* **Compaction.** At each migration update, combined flow F crosses a link. Its previous wear decays to D = wear × 0.5^((1 + 0.6(C₁ + C₂))/(6 × half-life)), where C₁ and C₂ are endpoint canopy densities. New wear is D + (1 − D) × 0.083F²/(0.055 + F²). Flooding erases the link.
+* **Ground.** The strongest incident link defines T. It depresses effective height, increases drainage, inhibits forest recruitment and lowers travel costs. The migration score for each route also receives 1.2 times its own wear. Underlying bed elevation can change separately through erosion.
+* **Waves.** Pressure retains 92% of its last value and grows with local population, new arrivals and neighbors in the first three updates of a wave. Above 0.46 pressure and 0.04 population, mobile cells accelerate for eight updates. They recover for 24 updates before pressure can accumulate again. Settling ends the wave. The glow and the tracers show this activity. Ordinary transfers continue between waves.
+
+## Desire paths (edition 10)
 
 The illuminated travelers follow the cellular model. One tracer per population unit samples the same stay and migration probabilities as the mass in its cell. A separate seeded sequence keeps this sampling repeatable. The travelers reveal motion without counting population twice. Individual journeys can differ from local average flows. Travelers fade into settled cells and reappear as they leave.
 
@@ -50,7 +59,7 @@ The notation below uses P for population, R for resource stock, C for canopy, W 
 * **Population, 6 Hz.** For a neighboring cell j, the fraction of outgoing mass is exp(scoreⱼ) divided by the sum of those weights over all neighbors. Scores are floored at −35. Each score adds local appeal and 2.35 times heading alignment, subtracts 0.052 times the absolute height difference and subtracts 0.36 for diagonal motion. P′ = P + incoming − outgoing. Velocity comes from retained momentum and the incoming flows.
 * **Resource balance, 6 Hz.** Carrying capacity K = clamp(0.13 + 0.42F + 0.30W + 0.10C + 0.38L − 0.13B) on dry land and zero in water. L is 55% average adjacent canopy and 45% average of those adjacent averages. R′ = clamp(R + 0.018(K − R) − cP′), with c = 0.010 in settlements and 0.003 elsewhere.
 * **Forest, 4 Hz times forest pace.** Reserve S′ = clamp(S + 0.006(1 − C)(0.55 + W) − 0.007C). S below 0.23 starts dieback. S above 0.58 permits recruitment again. The adjacent canopy and local seed bank supply new growth.
-* **Water and terrain, 4 Hz.** W′ = clamp(W + 0.07Σ(Wⱼ − W) + downhill exchange + 0.027(clamp(0.78 − height/115) − W) − 0.009B + 0.002C). Exchange is proportional to donor moisture and signed slope, with roots slowing runoff and construction increasing it. The bed diffuses more slowly under trees. Height is bed elevation minus 10W.
+* **Water and terrain, 4 Hz.** W′ = clamp(W + 0.07Σ(Wⱼ − W) + downhill exchange + 0.027(clamp(0.78 − height/115) − W) − 0.009B − 0.006T + 0.002C). Exchange is proportional to donor moisture and signed slope, with roots slowing runoff and construction increasing it. The bed diffuses more slowly under trees. In Passages height is bed elevation minus 10W and 3T.
 * **Occupation, 4 Hz.** Demand is clamp(0.4 + 0.65P) on dry settled cells and zero elsewhere. B′ = B + rate × (demand − B). The rate is 0.14 for growth, 0.025 for abandonment and 0.30 when flooded.
 
 ## Thresholds
