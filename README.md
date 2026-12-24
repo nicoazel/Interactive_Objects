@@ -1,23 +1,23 @@
-# Field Studies
+# Field Studies • The Amber Delta
 
-Open index.html in a browser. No build, network or dependencies required. The original p5 sketches are preserved for reference. The original HTML entry redirects to this version.
+[Open the simulation](https://nicoazel.github.io/Interactive_Objects/) or open index.html locally. No build or dependencies are required. The original p5 sketches are preserved for reference.
 
-The attractor moves automatically until the pointer enters the field. Move away to resume automatic motion. Click to scatter the swarm or plant a tree in Forest. Planted trees resist the current clearing until it moves off them. Space pauses or resumes when focus is on the page body. Switching modes restarts the simulation with its defaults.
+## Try an experiment
+
+Leave Ecosystem running for a minute. Watch the first footpaths branch as travelers leave separate groups, then converge at stops. Click to redirect part of the population to a meeting point. Click again to move it. A click in water selects the nearest dry cell. Try 4× speed to follow the slower changes. Restart clears the network and generates new journeys over the same initial watershed.
+
+- **Ecosystem** couples movement, construction, forest growth, soil moisture and erosion. Footfall controls vegetation damage per passage.
+- **Swarm** isolates movement and construction on bare terrain. Crowd avoidance penalizes recently busy cells.
+- **Forest** removes the travelers. Move the pointer to clear vegetation and click to plant a grove. The central plant is protected from clearing until the pointer moves away.
+
+Land diffusion controls the rate of bed change. Even at zero, soil moisture still spreads and changes the waterline. Space toggles playback with focus on the page body. Changing modes restarts the experiment.
+
+## Model
+
+Fractal noise initializes elevation and soil fertility on a 125 × 83 grid. Every quarter simulated second, adjacent cells exchange moisture and the bed slowly smooths, especially along banks. Root cover resists erosion. Paths accelerate bank loss, built plots shed moisture, and wet soil changes the shoreline and supports regrowth. Flooded cells lose trees, paths and buildings. This is a qualitative landscape model with a simplified water table, without hydrological calibration or a conserved water volume.
+
+Travelers choose among potential stops scored for moisture, fertility, spacing and development. They share periodically refreshed estimates of travel time, choosing individual steps with local variation. Grade, forest, saturation and water slow travel. Water crossings are possible at high cost. Repeated passages reduce travel costs. Arrivals create demand that spreads to neighboring land. Paths and occupation decay when use falls away. The initial conditions contain no roads or buildings.
 
 ## Activity
 
-Each chart shows up to 60 simulated seconds, sampled four times per second. Newest samples appear on the right. Each vertical axis starts at zero and scales independently. Hover to see its range. Distances use the 1000 × 660 simulation coordinate system.
-
-- Swarm tracks average speed, the percentage of agents with a neighbor closer than 10 pixels, and alignment (length of the average unit heading as a percentage).
-- Forest tracks average plant health, the percentage currently exposed to clearing, and the percentage regrowing.
-- Ecosystem tracks average speed, average plant health and the percentage being grazed. An agent within 18 pixels of a plant triggers grazing at the configured rate. Multiple grazers do not compound the rate. Vegetation recovers outside grazing areas. Agents follow a moving target and local currents independently of plant health.
-
-This is a generative sketch. All rates and units are illustrative.
-
-## The Amber Delta
-
-The three modes share a seeded, procedurally drawn watershed. Recursive branches form tree crowns and town streets. Altitude determines where towns and initial forest stands appear. The terrain is illustrative and agents can cross water.
-
-A 200 × 132 Gray–Scott simulation runs at 30 iterations per simulated second. Reaction feed sets the replenishment coefficient in thousandths (36 means 0.036). Try changing it while following the paired contours. Gold and turquoise show the same field over land and water. The attractor and a sample of the swarm seed the field. Local gradients steer the swarm in turn. Village centers brighten with local concentration. Street layouts stay fixed.
-
-The graphs retain their original measures. The reaction field affects movement and grazing indirectly. Reset restores the initial chemical pattern and generates a new population.
+Charts show up to 60 simulated seconds at four samples per second, newest at right. Hover for the vertical scale. Speeds use simulation pixels per second including rests. Canopy health is mean vegetation density on dry cells. Built plots count dry cells above 18% occupation. Worn paths count dry cells above 22% trail strength. Cleared land is the percentage of dry cells under active clearing pressure. Water cover is the flooded share of all cells.

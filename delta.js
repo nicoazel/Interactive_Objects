@@ -10,10 +10,6 @@ function watershed(W, H) {
     el.height = h;
     return el.getContext("2d");
   }
-  const terrain = layer(),
-    city = layer(),
-    cloud = layer(),
-    alt = new Float32Array(W * H);
   const lut = Float32Array.from({ length: 65536 }, () => rand() - 0.5);
   const mix = (a, b, t) => a + (b - a) * t;
   function noise(x, y) {
@@ -42,7 +38,6 @@ function watershed(W, H) {
     }
     return v;
   }
-  const at = (x, y) => alt[floor(y) * W + floor(x)] ?? -1;
   const palette = [
     [-200, 11, 37, 66],
     [-75, 16, 63, 91],
@@ -58,121 +53,11 @@ function watershed(W, H) {
     [220, 47, 91, 91],
     [500, 104, 137, 132],
   ];
-  const map = terrain.createImageData(W, H);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x,
-        d = fbm(x / 170, y / 170),
-        f = fbm(x / 55 + d, y / 55);
-      const bend = 470 + 0.58 * (y - 330) + 121 * sin(y * 0.012 + 1.8);
-      const z = (alt[i] =
-        abs(x - bend + 100 * d) -
-        75 -
-        74 * cos(y * 0.009) +
-        48 * f -
-        26 * sin(x * 0.021 + y * 0.018));
-      let k = 1;
-      while (k < palette.length - 1 && z > palette[k][0]) k++;
-      const a = palette[k - 1],
-        b = palette[k],
-        t = max(0, min(1, (z - a[0]) / (b[0] - a[0])));
-      let slope = z - (alt[i - W - 1] ?? z);
-      let light =
-        z > 0
-          ? min(1.45, max(0.56, 1 + slope * 0.077))
-          : 0.94 + 0.1 * noise(x / 12, y / 2);
-      let ink = rand() * 12 - 6 + (z > 0 ? d * 26 + f * 24 : 0);
-      if (z < 0 && z > -48 && abs(z % 10) < 1.1) ink += 29;
-      if (z > 45 && z % 26 < 1.5) ink += 15;
-      for (let j = 0; j < 3; j++)
-        map.data[i * 4 + j] = mix(a[j + 1], b[j + 1], t) * light + ink;
-      map.data[i * 4 + 3] = 255;
-    }
-  terrain.putImageData(map, 0, 0);
   function dot(c, x, y, r, color) {
     c.fillStyle = color;
     c.beginPath();
     c.arc(x, y, r, 0, PI * 2);
     c.fill();
-  }
-  // Small fields, flecks of reflected light and stands of conifers.
-  for (let i = 0; i < 23000; i++) {
-    const x = rand() * W,
-      y = rand() * H,
-      z = at(x, y);
-    if (z < 0) {
-      if (rand() < 0.24) {
-        terrain.fillStyle = rand() < 0.1 ? "#ffffd490" : "#91f4ea47";
-        terrain.fillRect(x, y, 1 + rand() * 7, 0.65);
-      }
-    } else if (z > 85 && noise(x / 90, y / 90) > 0.05) {
-      const r = rand() * 3 + 1;
-      dot(terrain, x + 2, y + 2, r, "#062b35aa");
-      dot(terrain, x, y, r, "#255947");
-      dot(terrain, x - 1, y - 1, r * 0.7, rand() < 0.5 ? "#91ab54" : "#5c9256");
-    } else if (z < 77 && z > 15 && rand() < 0.08) {
-      terrain.save();
-      terrain.translate(x, y);
-      terrain.rotate(noise(x / 120, y / 120) * 2);
-      terrain.fillStyle = rand() < 0.5 ? "#efc46570" : "#aebc6770";
-      terrain.fillRect(-6, -4, 13, 8);
-      terrain.restore();
-    }
-  }
-  // Recursive streets with parcels perpendicular to their parent road.
-  const towns = [];
-  function street(x, y, a, len, depth, town) {
-    const dx = cos(a),
-      dy = sin(a);
-    for (let i = 0; i < len; i += 6) {
-      if (at(x + dx * 6, y + dy * 6) < 5) return;
-      city.save();
-      city.translate(x, y);
-      city.rotate(a);
-      city.fillStyle = "#e9c681";
-      city.fillRect(0, -0.7, 6.4, depth * 0.46 + 0.6);
-      for (let s of [-1, 1])
-        if (rand() < 0.74) {
-          const v = s * (4 + rand() * 3);
-          city.fillStyle = "#2d393bc9";
-          city.fillRect(1, v, 5, 5);
-          city.fillStyle = rand() < 0.54 ? "#ce613c" : "#f6ddb0";
-          city.fillRect(0, v - 1, 5, 4);
-          city.fillStyle = "#fff0b4";
-          city.fillRect(0, v - 1, 5, 1.2);
-        }
-      city.restore();
-      if (depth && i % 24 === 12)
-        street(
-          x,
-          y,
-          a + (rand() < 0.5 ? -1 : 1) * 1.49,
-          len * 0.53,
-          depth - 1,
-          town,
-        );
-      x += dx * 6;
-      y += dy * 6;
-    }
-  }
-  for (let i = 0; i < 900 && towns.length < 11; i++) {
-    const x = rand() * 920 + 40,
-      y = rand() * 580 + 40;
-    if (
-      at(x, y) < 18 ||
-      at(x, y) > 99 ||
-      towns.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 17000)
-    )
-      continue;
-    const town = { x, y, power: 0 };
-    towns.push(town);
-    const a = rand() * PI;
-    for (let j = 0; j < 5; j++)
-      street(x, y, a + j * 1.257, 45 + rand() * 56, 2, town);
-    dot(city, x + 2, y + 2, 9, "#35494a");
-    dot(city, x, y, 8, "#ffe3a5");
-    dot(city, x, y, 5, "#b55038");
-    dot(city, x - 1, y - 1, 3, "#fff4db");
   }
   // Fractal canopies, lit from the northwest.
   function crown(k) {
@@ -205,179 +90,520 @@ function watershed(W, H) {
     return c.canvas;
   }
   const crowns = [0, 1, 2, 3].map(crown);
-  // High cumulus clusters with cool undersides.
-  function puff(x, y, r, n) {
-    dot(cloud, x, y, r, "#abc6c7cc");
-    dot(cloud, x - 2, y - r * 0.22, r * 0.93, "#f7edd6");
-    if (n)
-      for (let j = 0; j < 6; j++) {
-        let a = rand() * 6.28;
-        puff(
-          x + r * 0.83 * cos(a),
-          y + r * 0.68 * sin(a),
-          r * (0.38 + rand() * 0.26),
-          n - 1,
+  const w = 125,
+    h = 83,
+    n = w * h,
+    grid = () => new Float32Array(n),
+    clamp = (x) => max(0, min(1, x));
+  // Irregular waypoints inside each cell break the grid bias of uniform links.
+  const east = grid(),
+    south = grid();
+  for (let i = 0; i < n; i++) {
+    east[i] = (i % w) * 8 + 4 + lut[i] * 3.6;
+    south[i] = min(H - 1, floor(i / w) * 8 + 4 + lut[i + n] * 3.6);
+  }
+  const X = (i) => east[i],
+    Y = (i) => south[i];
+
+  const cell = (x, y) =>
+    min(w - 1, max(0, floor(x / 8))) + w * min(h - 1, max(0, floor(y / 8)));
+  const elevation = grid(),
+    bed = grid(),
+    z = grid(),
+    wet = grid(),
+    trees = grid(),
+    trail = grid(),
+    built = grid(),
+    traffic = grid(),
+    cost = grid(),
+    change = grid(),
+    water = grid(),
+    grain = grid(),
+    fertility = grid(),
+    visits = grid(),
+    activity = grid(),
+    original = grid();
+  const near = Array.from({ length: n }, (_, i) =>
+    [
+      i - 1,
+      i + 1,
+      i - w,
+      i + w,
+      i - w - 1,
+      i - w + 1,
+      i + w - 1,
+      i + w + 1,
+    ].filter((j) => j >= 0 && j < n && abs((i % w) - (j % w)) <= 1),
+  );
+  const cross = near.map((list, i) =>
+    list.filter((j) => abs(j - i) === 1 || abs(j - i) === w),
+  );
+  const dist = (a, b) => Math.hypot(X(a) - X(b), Y(a) - Y(b));
+  const lengths = new Float32Array(9 * n);
+  const link = (i, j) =>
+    9 * i + 3 * (floor(j / w) - floor(i / w)) + (j % w) - (i % w) + 4;
+  for (let i = 0; i < n; i++)
+    for (const j of near[i]) lengths[link(i, j)] = dist(i, j) / 8;
+  for (let i = 0; i < n; i++) {
+    const x = X(i),
+      y = Y(i),
+      d = fbm(x / 180, y / 180);
+    const bend = 470 + 0.58 * (y - 330) + 121 * sin(y * 0.012 + 1.8);
+    elevation[i] =
+      abs(x - bend + 100 * d) -
+      88 -
+      58 * cos(y * 0.009) +
+      60 * fbm(x / 67 + d, y / 67) -
+      26 * sin(x * 0.021 + y * 0.018);
+    grain[i] = rand();
+    fertility[i] = clamp(0.65 + 0.58 * fbm(x / 80, y / 80));
+  }
+  original.set(fertility);
+  const goals = [],
+    people = [],
+    edges = new Map();
+  let pin, dirty, stats, clock, protectedCell;
+  // Update moisture, bank erosion, vegetation and occupation together at 4 Hz.
+  function landscape(s, m, p) {
+    let dry = 0,
+      cover = 0,
+      houses = 0,
+      lost = 0,
+      roads = 0;
+    const radius = s.radius || 0;
+    for (let i = 0; i < n; i++) {
+      let social = 0,
+        flux = 0,
+        diff = 0,
+        spread = 0;
+      for (const j of cross[i]) {
+        social += visits[j] - visits[i];
+        flux += (bed[j] - bed[i]) * (1 - 0.7 * max(trees[i], trees[j]));
+        diff += wet[j] - wet[i];
+        spread += trees[j] - trees[i];
+      }
+      activity[i] = clamp(visits[i] * 0.975 + 0.13 * social);
+      const bank = clamp(1 - abs(z[i]) / 58);
+      change[i] =
+        s.diffusion *
+        0.01 *
+        (flux * (0.00017 + 0.0016 * bank) +
+          bank * (trees[i] * 0.021 - 0.014 - 0.018 * trail[i]));
+      // Saturated shores spread into nearby soil. Construction accelerates runoff.
+      water[i] = clamp(
+        wet[i] +
+          0.07 * diff +
+          0.027 * (clamp(0.78 - z[i] / 115) - wet[i]) -
+          0.009 * built[i] +
+          0.002 * trees[i],
+      );
+      const land = z[i] > 0;
+      const clearing =
+        p && m === 1 && (p.x - X(i)) ** 2 + (p.y - Y(i)) ** 2 < radius ** 2;
+      if (i === protectedCell && !clearing) protectedCell = -1;
+      const pressure =
+        clearing && i !== protectedCell
+          ? s.impact * 0.001
+          : traffic[i] * (s.grazing ?? 90) * 0.00032;
+      const capacity = land
+        ? fertility[i] *
+          (0.48 + 0.7 * wet[i]) *
+          (1 - built[i]) *
+          (1 - 0.85 * trail[i])
+        : 0;
+      const growth = (s.growth ?? 80) * 0.00016;
+      changeTree[i] =
+        m === 0
+          ? 0
+          : clamp(
+              trees[i] +
+                (land
+                  ? growth * (capacity - trees[i] + 0.24 * spread) - pressure
+                  : -0.12),
+            );
+      if (pressure > 0 && land) lost++;
+      const use = traffic[i];
+      trail[i] = land ? clamp(trail[i] * 0.996 + use * 0.062) : 0;
+      const demand = land
+        ? clamp(
+            (visits[i] - 0.025) * 3.8 +
+              max(0, trail[i] - 0.75) * fertility[i] * 0.61,
+          ) *
+          (0.35 + wet[i]) *
+          (1 - 0.65 * trees[i])
+        : 0;
+      built[i] = clamp(built[i] + (demand - built[i]) * (land ? 0.012 : 0.13));
+      traffic[i] = 0;
+      if (land) {
+        dry++;
+        cover += changeTree[i];
+        if (built[i] > 0.18) houses++;
+        if (trail[i] > 0.22) roads++;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      visits[i] = activity[i];
+      wet[i] = water[i];
+      bed[i] += change[i];
+      trees[i] = changeTree[i];
+      z[i] = bed[i] - wet[i] * 10;
+      cost[i] =
+        z[i] < 0
+          ? 8 + min(22, -z[i] * 0.4)
+          : (1 + trees[i] * 1.8 + wet[i] * 0.65 + max(0, z[i] - 90) * 0.004) *
+            (1 - 0.42 * trail[i]);
+    }
+    for (const [key, v] of edges) {
+      if (v < 0.03) edges.delete(key);
+      else edges.set(key, v * 0.995);
+    }
+    stats = {
+      cover: (100 * cover) / max(1, dry),
+      houses,
+      roads,
+      lost: (100 * lost) / max(1, dry),
+      water: 100 * (1 - dry / n),
+    };
+    if (clock % 30 === 0) dirty = true;
+  }
+  const changeTree = grid();
+  // Travel time includes both endpoints, grade, and diagonal distance.
+  function weight(i, j) {
+    const slope =
+      abs(z[i] - z[j]) * 0.044 * (1 - 0.52 * min(trail[i], trail[j]));
+    return ((cost[i] + cost[j]) * 0.5 + slope) * lengths[link(i, j)];
+  }
+  // Multi-directional relaxation of a cost-to-go field shared by travelers.
+  function route(goal) {
+    const d = goal.d;
+    d.fill(1e7);
+    d[goal.i] = 0;
+    for (let pass = 0; pass < 6; pass++) {
+      let changed = false;
+      for (let k = 0; k < n; k++) {
+        let i = pass % 2 ? n - 1 - k : k;
+        for (const j of near[i]) {
+          if (d[j] >= d[i]) continue;
+          const v = d[j] + weight(i, j);
+          if (v < d[i] - 0.0001) {
+            d[i] = v;
+            changed = true;
+          }
+        }
+      }
+      if (!changed) break;
+    }
+  }
+  function site(skip) {
+    let best = -1,
+      score = -1;
+    for (let k = 0; k < 430; k++) {
+      const i = floor(rand() * n);
+      if (z[i] < 6 || z[i] > 300) continue;
+      const spacing = goals.reduce(
+        (a, g) => (g === skip ? a : min(a, dist(i, g.i))),
+        160,
+      );
+      const value =
+        (0.46 * wet[i] + fertility[i] + built[i] * 2 + 0.28 * rand()) *
+        min(1, spacing / 155);
+      if (value > score) {
+        score = value;
+        best = i;
+      }
+    }
+    return best < 0 ? z.findIndex((v) => v > 0) : best;
+  }
+  function choose(a) {
+    let best = -1;
+    for (const g of goals) {
+      if (g === a.goal || g.i === a.i) continue;
+      const score =
+        ((0.15 + rand() ** 2) * (1 + 1.5 * built[g.i] + wet[g.i])) /
+        (60 + g.d[a.i]);
+      if (score > best) {
+        best = score;
+        a.target = g;
+      }
+    }
+    a.goal = a.target;
+  }
+  function spawn() {
+    const home = goals[floor(rand() * goals.length)];
+    let i = home.i;
+    for (let k = 0; k < 5; k++) {
+      let j = cell(
+        X(home.i) + rand() * 130 - 65,
+        Y(home.i) + rand() * 130 - 65,
+      );
+      if (z[j] > 0) {
+        i = j;
+        break;
+      }
+    }
+    const a = {
+      i,
+      x: X(i),
+      y: Y(i),
+      goal: home,
+      pace: 0.76 + rand() * 0.48,
+      rest: 0,
+      next: i,
+      tx: X(i),
+      ty: Y(i),
+    };
+    choose(a);
+    return a;
+  }
+  function walk(a, s) {
+    if (a.rest > 0) {
+      a.rest--;
+      return 0;
+    }
+    if (a.next === a.i) {
+      if (a.i === a.goal.i) {
+        visits[a.i] = min(1, visits[a.i] + 0.55);
+        traffic[a.i] += 1;
+        a.rest = 30 + floor(rand() * 170);
+        choose(a);
+        return 0;
+      }
+      let best = Infinity;
+      const d = a.goal.d;
+      for (const j of near[a.i]) {
+        const v =
+          d[j] +
+          weight(a.i, j) * (0.7 + rand() * 0.6) +
+          traffic[j] * (s.space ?? 100) * 0.004;
+        if (v < best) {
+          best = v;
+          a.next = j;
+        }
+      }
+      a.tx = X(a.next) + rand() * 4 - 2;
+      a.ty = min(H - 1, Y(a.next) + rand() * 4 - 2);
+    }
+    const dx = a.tx - a.x,
+      dy = a.ty - a.y,
+      len = Math.hypot(dx, dy);
+    const stride = min(
+      len,
+      (0.51 * a.pace) /
+        max(1.05, weight(a.i, a.next) / lengths[link(a.i, a.next)]),
+    );
+    if (len > 0) {
+      a.x += (dx * stride) / len;
+      a.y += (dy * stride) / len;
+    }
+    if (len <= stride + 0.00001) {
+      const key = min(a.i, a.next) * n + max(a.i, a.next);
+      edges.set(key, min(12, (edges.get(key) || 0) + 1));
+      a.i = a.next;
+      traffic[a.i]++;
+    }
+    return stride;
+  }
+  function reset(s, m) {
+    clock = 0;
+    pin = null;
+    protectedCell = -1;
+    people.length = goals.length = 0;
+    edges.clear();
+    fertility.set(original);
+    visits.fill(0);
+    bed.set(elevation);
+    z.set(bed);
+    trail.fill(0);
+    traffic.fill(0);
+    built.fill(0);
+    for (let i = 0; i < n; i++) {
+      wet[i] = clamp(0.75 - bed[i] / 128);
+      trees[i] =
+        m === 0 || bed[i] < 9 ? 0 : fertility[i] * (0.42 + 0.64 * wet[i]);
+    }
+    landscape(s, m, null);
+    if (m !== 1)
+      for (let k = 0; k < 17; k++) {
+        let g = { i: site(), d: grid() };
+        route(g);
+        goals.push(g);
+      }
+  }
+  function advance(s, m, p) {
+    clock++;
+    if (clock % 15 === 0) landscape(s, m, p);
+    if (m !== 1 && clock % 30 === 0) {
+      const g = goals[(clock / 30) % goals.length];
+      if (
+        g !== pin &&
+        (z[g.i] < 1 || (clock > 1200 && clock % 150 === 0 && built[g.i] < 0.15))
+      )
+        g.i = site(g);
+      route(g);
+    }
+    const count = s.population || 0;
+    while (people.length < count) people.push(spawn());
+    people.length = count;
+    let distance = 0;
+    for (const a of people) distance += walk(a, s);
+    const speed = (distance * 60) / max(1, count);
+    return m === 1
+      ? [stats.cover, stats.lost, stats.water]
+      : m === 0
+        ? [speed, stats.roads, stats.houses]
+        : [speed, stats.cover, stats.houses];
+  }
+  function act(p, m) {
+    let i = cell(p.x, p.y);
+    if (z[i] <= 0) {
+      let best = Infinity;
+      for (let j = 0; j < n; j++)
+        if (z[j] > 0 && dist(j, i) < best) {
+          best = dist(j, i);
+          protectedCell = j;
+        }
+      i = protectedCell;
+    }
+    if (m === 1) {
+      protectedCell = i;
+      trees[i] = 1;
+      fertility[i] = 1;
+      for (const j of near[i]) if (z[j] > 0) trees[j] = 0.9;
+    } else {
+      if (!pin) {
+        pin = { i, d: grid() };
+        goals.push(pin);
+      }
+      pin.i = i;
+      route(pin);
+      for (const a of people) if (rand() < 0.36) a.goal = pin;
+    }
+    dirty = true;
+  }
+  // Render the same evolving elevation grid used for routing. Subcell texture
+  // is stable across redraws so slow bank movement remains legible.
+  const terrain = layer(),
+    map = terrain.createImageData(W, H),
+    texture = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++)
+    texture[i] = rand() * 14 - 7 + noise((i % W) / 8, floor(i / W) / 6) * 17;
+  function paint() {
+    for (let y = 0; y < H; y++) {
+      const gy = max(0, (y - 4) / 8),
+        row = floor(gy) * w,
+        dy = gy % 1;
+      for (let x = 0; x < W; x++) {
+        const gx = min(w - 1.001, max(0, (x - 4) / 8)),
+          i = row + floor(gx),
+          dx = gx % 1,
+          j = y * W + x;
+        const u = mix(z[i], z[i + 1], dx),
+          v = mix(z[i + w], z[i + w + 1], dx);
+        const a = mix(u, v, dy) + texture[j] * 0.34;
+        let k = 1;
+        while (k < palette.length - 1 && a > palette[k][0]) k++;
+        const lo = palette[k - 1],
+          hi = palette[k],
+          f = clamp((a - lo[0]) / (hi[0] - lo[0]));
+        const shade =
+          a < 0
+            ? 1
+            : max(
+                0.6,
+                min(
+                  1.38,
+                  1 +
+                    0.014 *
+                      (v -
+                        u +
+                        mix(z[i + 1] - z[i], z[i + w + 1] - z[i + w], dy)),
+                ),
+              );
+        const ink =
+          texture[j] +
+          (a > 28 && a % 24 < 1.5 ? 19 : 0) +
+          (a < 0 && a > -52 && abs(a % 11) < 0.9 ? 25 : 0);
+        for (let c = 0; c < 3; c++)
+          map.data[4 * j + c] = mix(lo[c + 1], hi[c + 1], f) * shade + ink;
+        map.data[4 * j + 3] = 255;
+      }
+    }
+    terrain.putImageData(map, 0, 0);
+    for (let i = 0; i < n; i++) {
+      const r = grain[i],
+        x = X(i) + (grain[(i + 77) % n] - 0.5) * 10,
+        y = Y(i) + (grain[(i + 213) % n] - 0.5) * 10;
+      if (z[i] <= 0) {
+        if (r < 0.3) {
+          terrain.fillStyle = "#c2ffff75";
+          terrain.fillRect(x + sin(clock * 0.01 + i) * 2, y, 2 + 16 * r, 0.8);
+        }
+      } else if (trees[i] > 0.08 && r < 0.65) {
+        const size = (0.17 + trees[i] * 1.37) * (15 + r * 31);
+        terrain.drawImage(
+          crowns[min(3, floor(3 * fertility[i] + r))],
+          x - size / 2,
+          y - size / 2,
+          size,
+          size,
         );
       }
-    else dot(cloud, x - 2, y - 3, r * 0.87, "#fff9e6");
-  }
-  for (const [x, y, r] of [
-    [33, 120, 56],
-    [110, 94, 32],
-    [170, 80, 13],
-    [930, 607, 64],
-    [855, 620, 30],
-    [785, 594, 16],
-    [1000, 485, 29],
-    [35, 540, 18],
-    [820, -12, 39],
-  ])
-    puff(x, y, r, 3);
-
-  // Gray–Scott reaction-diffusion with reflecting boundaries.
-  const w = 200,
-    h = 132,
-    N = w * h,
-    buffer = () => new Float32Array(N);
-  let u = buffer(),
-    v = buffer(),
-    U = buffer(),
-    V = buffer();
-  const glow = layer(w, h),
-    pixels = glow.createImageData(w, h);
-  function evolve(feed) {
-    for (let i = 0; i < N; i++) {
-      const l = i % w ? i - 1 : i,
-        r = i % w === w - 1 ? i : i + 1,
-        t = i < w ? i : i - w,
-        b = i >= N - w ? i : i + w;
-      const a = u[i],
-        c = v[i],
-        reaction = a * c * c;
-      U[i] =
-        a +
-        0.16 * (u[l] + u[r] + u[t] + u[b] - 4 * a) -
-        reaction +
-        feed * (1 - a);
-      V[i] =
-        c +
-        0.08 * (v[l] + v[r] + v[t] + v[b] - 4 * c) +
-        reaction -
-        (feed + 0.061) * c;
     }
-    [u, U] = [U, u];
-    [v, V] = [V, v];
-  }
-  u.fill(1);
-  for (let j = 0; j < 100; j++) {
-    const p = 2 + floor(rand() * (w - 5)) + (2 + floor(rand() * (h - 5))) * w;
-    for (let i = -2; i <= 2; i++)
-      for (let k = -2; k <= 2; k++) {
-        v[p + i * w + k] = 0.28 + rand() * 0.2;
-        u[p + i * w + k] = 0.45;
+    terrain.lineCap = "round";
+    for (let pass = 0; pass < 2; pass++)
+      for (const [key, use] of edges) {
+        if (use < 0.4) continue;
+        let i = floor(key / n),
+          j = key % n;
+        if (z[i] < 0 || z[j] < 0) continue;
+        terrain.strokeStyle = pass ? "#ffe3a3" : "#633d28";
+        terrain.globalAlpha = min(0.95, use * 0.24) * (pass ? 1 : 0.7);
+        terrain.lineWidth = 0.57 + min(3, use * 0.24) + (pass ? 0 : 1.5);
+        terrain.beginPath();
+        terrain.moveTo(X(i), Y(i));
+        terrain.lineTo(X(j), Y(j));
+        terrain.stroke();
       }
-  }
-  for (let i = 0; i < 540; i++) evolve(0.036);
-  const initialU = u.slice(),
-    initialV = v.slice();
-  // Trace the moving fronts on a full-resolution layer using marching squares.
-  const contours = layer();
-  function update() {
-    contours.clearRect(0, 0, W, H);
-    for (const level of [0.14, 0.26]) {
-      contours.beginPath();
-      for (let y = 0; y < h - 1; y++)
-        for (let x = 0; x < w - 1; x++) {
-          const i = y * w + x,
-            a = v[i],
-            b = v[i + 1],
-            d = v[i + w],
-            c = v[i + w + 1];
-          let count = 0;
-          const point = (dx, dy) => {
-            const X = (x + dx + 0.5) * 5,
-              Y = (y + dy + 0.5) * 5;
-            if (count++ % 2) contours.lineTo(X, Y);
-            else contours.moveTo(X, Y);
-          };
-          if (a < level !== b < level) point((level - a) / (b - a), 0);
-          if (b < level !== c < level) point(1, (level - b) / (c - b));
-          if (d < level !== c < level) point((level - d) / (c - d), 1);
-          if (a < level !== d < level) point(0, (level - a) / (d - a));
+    terrain.globalAlpha = 1;
+    for (let i = 0; i < n; i++)
+      if (built[i] > 0.18 && z[i] > 0) {
+        const x = X(i),
+          y = Y(i),
+          r = grain[i];
+        terrain.save();
+        terrain.translate(x, y);
+        terrain.rotate((r - 0.5) * 1.1);
+        for (let k = 0; k < min(3, floor(built[i] * 4) + 1); k++) {
+          terrain.rotate(PI / 2);
+          terrain.fillStyle = "#27342f";
+          terrain.fillRect(3, 4, 6, 5);
+          terrain.fillStyle = r > 0.4 ? "#cf5837" : "#ffde9b";
+          terrain.fillRect(2, 2, 6, 5);
+          terrain.fillStyle = "#fff4cd";
+          terrain.fillRect(2, 2, 6, 1.6);
         }
-      contours.strokeStyle = level < 0.2 ? "#fff6b78a" : "#f7ffff57";
-      contours.lineWidth = level < 0.2 ? 1 : 0.65;
-      contours.stroke();
-    }
-    for (let i = 0; i < N; i++) {
-      const c = v[i],
-        water = alt[(i % w) * 5 + floor(i / w) * 5 * W] < 0;
-      const edge = Math.exp(-((c - 0.21) ** 2) * 280);
-      const j = i * 4;
-      pixels.data[j] = water ? 71 : 255;
-      pixels.data[j + 1] = water ? 245 : 212;
-      pixels.data[j + 2] = water ? 225 : 93;
-      pixels.data[j + 3] = edge * 120 + c * 80;
-    }
-    glow.putImageData(pixels, 0, 0);
+        terrain.restore();
+      }
+    dirty = false;
   }
-  function reset() {
-    u.set(initialU);
-    v.set(initialV);
-    update();
-    for (const p of towns) p.power = 0;
-  }
-  const cell = (x, y) =>
-    min(w - 1, max(0, floor(x / 5))) + w * min(h - 1, max(0, floor(y / 5)));
-  function advance(agents, x, y, feed, tick) {
-    if (tick % 2) return;
-    for (let i = 0; i < agents.length; i += 4) {
-      const a = agents[i],
-        j = cell(a.x, a.y);
-      v[j] = min(0.48, v[j] + 0.035);
+  function draw(c, m, p, s) {
+    if (dirty) paint();
+    c.drawImage(terrain.canvas, 0, 0);
+    for (let a of people) {
+      if (a.rest) continue;
+      dot(c, a.x + 0.8, a.y + 1, 3.35, "#23132cbc");
+      dot(c, a.x, a.y, 2.65, z[a.i] < 0 ? "#b7f9ff" : "#ff6922");
+      dot(c, a.x - 0.4, a.y - 0.7, 1.65, "#fffacc");
     }
-    const j = cell(x, y);
-    v[j] = 0.55;
-    u[j] = 0.36;
-    evolve(feed / 1000);
-    for (const p of towns)
-      p.power += 0.05 * (min(1, v[cell(p.x, p.y)] * 3) - p.power);
-    if (tick % 6 === 0) update();
-  }
-  function overlay(c, t) {
-    c.globalCompositeOperation = "screen";
-    c.drawImage(glow.canvas, 0, 0, W, H);
-    c.globalCompositeOperation = "source-over";
-    c.drawImage(contours.canvas, 0, 0);
-    c.drawImage(city.canvas, 0, 0);
-    for (let p of towns) {
-      const a = p.power;
-      if (a < 0.04) continue;
-      const r = 12 + 42 * a,
-        light = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-      light.addColorStop(0, "#fff8a4");
-      light.addColorStop(1, "#ff8a2700");
-      c.fillStyle = light;
-      c.fillRect(p.x - r, p.y - r, r * 2, r * 2);
-      c.strokeStyle = "rgba(255,232,154," + a + ")";
+    if (pin || (m === 1 && p)) {
+      const x = pin ? X(pin.i) : p.x,
+        y = pin ? Y(pin.i) : p.y;
+      c.strokeStyle = "#fffde1";
+      c.lineWidth = 1.4;
       c.beginPath();
-      c.arc(p.x, p.y, 12 + ((t * 9) % 34), 0, PI * 2);
+      c.arc(x, y, pin ? 12 + sin(clock / 24) * 3 : s.radius, 0, 2 * PI);
       c.stroke();
     }
   }
-  function sky(c, t) {
-    c.globalAlpha = 0.79;
-    c.drawImage(cloud.canvas, 24 * sin(t * 0.12), 8 * cos(t * 0.14));
-    c.globalAlpha = 1;
-  }
-  return {
-    terrain: terrain.canvas,
-    at,
-    crowns,
-    advance,
-    reset,
-    overlay,
-    sky,
-    signal: (x, y) => v[cell(x, y)],
-  };
+  return { reset, advance, act, draw };
 }
