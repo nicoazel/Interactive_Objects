@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Field Studies · Interactive Objects</title>
+  <link rel="stylesheet" href="field.css" />
+  <header>
+    <h1>
+      <svg width="34" height="34" viewBox="-17 -17 34 34" id="mark"></svg>Field
+      Studies
+    </h1>
+    <nav>
+      <button>Swarm</button><button>Forest</button><button>Ecosystem</button>
+    </nav>
+    <span id="status"><i></i> Live simulation</span>
+  </header>
+  <main>
+    <section>
+      <div class="frame">
+        <canvas
+          id="field"
+          width="1000"
+          height="660"
+          aria-label="Interactive simulation"
+        ></canvas>
+        <div id="legend"></div>
+        <div id="hint"></div>
+      </div>
+      <div class="transport">
+        <button id="pause" aria-label="Pause"></button>
+        <button
+          id="reset"
+          aria-label="Restart simulation"
+          title="Restart simulation"
+        >
+          ↻
+        </button>
+        <time></time>
+        <div id="rates">
+          <button>0.5×</button><button>1×</button><button>2×</button
+          ><button>4×</button>
+        </div>
+      </div>
+    </section>
+    <aside>
+      <div class="heading">
+        <h2>Activity</h2>
+        <small>Last 60 s</small>
+      </div>
+      <div id="plots"></div>
+      <div class="heading">
+        <h2>Parameters</h2>
+        <button id="defaults">Defaults</button>
+      </div>
+      <div id="sliders"></div>
+    </aside>
+  </main>
+  <script src="field.js"></script>
+</html>
