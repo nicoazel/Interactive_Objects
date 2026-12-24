@@ -64,3 +64,26 @@ assert.deepEqual(first, simulate());
 console.log(
   "Passed: conservation, bounds, resource balance, settlement delay and repeatable replay",
 );
+
+// Rendering a sampled journey must not create a second population.
+const hive = vm.runInNewContext(
+  fs.readFileSync(require.resolve("../iterations/09/delta.js"), "utf8") +
+    "\nwatershed(1000,660)",
+  { document },
+);
+const options = { ...settings, memory: 2 };
+for (const engine of [hive, model]) engine.reset(options, 2);
+for (let t = 0; t < 180; t++) {
+  if (t === 50) options.population = 160;
+  if (t === 110) {
+    options.population = 640;
+    options.memory = 40;
+  }
+  assert.deepEqual(
+    [...model.advance(options, 2, null)],
+    [...hive.advance(options, 2, null)],
+  );
+}
+console.log(
+  "Passed: population and trail sliders preserve Agent Hive outcomes",
+);

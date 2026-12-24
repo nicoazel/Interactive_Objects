@@ -326,7 +326,7 @@ h2 {
 }
 #editions {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   margin-bottom: 18px;
 }
@@ -334,7 +334,7 @@ h2 {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 12px;
+  padding: 7px 12px;
   color: #d0d9cb;
   border-radius: 8px;
   text-decoration: none;
@@ -395,7 +395,7 @@ h2 {
 
 @media (max-width: 1190px) and (min-width: 761px) {
   #editions {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
 }
 aside[hidden] {

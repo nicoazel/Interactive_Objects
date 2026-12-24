@@ -32,6 +32,7 @@ const options = {
   count: ["Agents", 10, 200, 90, 5, ""],
   range: ["Clearing radius", 20, 400, 250, 5, " px"],
   diffusion: ["Land diffusion", 0, 200, 100, 5, "%"],
+  memory: ["Trail half-life", 2, 40, 12, 1, " s"],
   harvest: ["Harvest pressure", 0, 200, 100, 5, "%"],
   population: ["Population", 80, 1200, 480, 20, ""],
   pace: ["Forest pace", 1, 8, 4, 1, "×"],
@@ -48,7 +49,7 @@ function setMode(m) {
     (swarm()
       ? '<span><i style="background:' +
         gold +
-        '"></i>Roaming</span><span><i style="background:#fffce4"></i>Gathering</span><span><i style="background:#ef5135"></i>Settled</span>'
+        '"></i>Travelers</span><span><i style="background:#fffce4"></i>Gathering</span><span><i style="background:#ef5135"></i>Settled</span>'
       : "") + (m === 1 ? "<span><i></i>Canopy</span>" : "");
   $("#hint").textContent =
     m === 1 ? "Move to clear · Click to plant" : "Click to replenish resources";
@@ -96,9 +97,17 @@ function setMode(m) {
   for (let key of delta.original
     ? [m ? "range" : "count"]
     : [
-        ["population", "density", "resources"],
+        ["population", "density", "resources", "memory"],
         ["radius", "impact", "pace", "growth"],
-        ["population", "density", "resources", "harvest", "pace", "growth"],
+        [
+          "population",
+          "density",
+          "resources",
+          "memory",
+          "harvest",
+          "pace",
+          "growth",
+        ],
       ][m].concat("diffusion")) {
     const [name, lo, hi, val, step, unit] = options[key],
       label = document.createElement("label");

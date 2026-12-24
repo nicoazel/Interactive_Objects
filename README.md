@@ -16,11 +16,18 @@ Choose an edition in the top row to start a fresh run. The index keeps the selec
 | [06 Forest rhythms](https://nicoazel.github.io/Interactive_Objects/?v=06) | ea32f46 | Independent forest pace |
 | [07 Thresholds](https://nicoazel.github.io/Interactive_Objects/?v=07) | 950ab0a | Cellular migration and settlement |
 | [08 Local rules](https://nicoazel.github.io/Interactive_Objects/?v=08) | ce0d96b | Coupled equations and cell inspector |
-| [09 Agent Hive](https://nicoazel.github.io/Interactive_Objects/?v=09) | Current | Settlement ripples and forest feedback |
+| [09 Agent Hive](https://nicoazel.github.io/Interactive_Objects/?v=09) | 60fb250 | Settlement ripples and forest feedback |
+| [10 Desire paths](https://nicoazel.github.io/Interactive_Objects/?v=10) | Current | Individual travelers and lasting routes |
 
-Origins runs the original JavaScript classes through a Canvas drawing adapter with playback, responsive sizing and measurements. The forest includes the tree sites inside the original viewport. Editions 02 through 08 use archived simulation scripts with a shared page layout. Earlier editions retain their original tree growth rules.
+Origins runs the original JavaScript classes through a Canvas drawing adapter with playback, responsive sizing and measurements. The forest includes the tree sites inside the original viewport. Editions 02 through 09 use archived simulation scripts with a shared page layout. Earlier editions retain their original tree growth rules.
 
 To add an edition, first copy the current simulation scripts into a numbered directory under iterations. Update their entry in iterations.js to point there and append the new entry. Keep the existing numbers stable.
+
+## Desire paths
+
+The illuminated travelers follow the cellular model. One tracer per population unit samples the same stay and migration probabilities as the mass in its cell. A separate seeded sequence keeps this sampling repeatable. The travelers reveal motion without counting population twice. Individual journeys can differ from local average flows. Travelers fade into settled cells and reappear as they leave.
+
+Each traveler has a short tapered tail. Completed land crossings add one unit of wear to a shared segment, capped at 15. The **Trail half-life** slider sets the number of simulated seconds for that wear to halve. Stronger routes appear wider and brighter. The trail control only changes the visible path history. Terrain and vegetation still respond to the full population flux, as in edition 09.
 
 ## Agent Hive
 

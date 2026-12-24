@@ -46,7 +46,20 @@
         "iterations/08/model.js",
       ],
     ],
-    ["Agent Hive", "Forest feedback", ["delta.js", "field.js", "model.js"]],
+    [
+      "Agent Hive",
+      "Forest feedback",
+      [
+        "iterations/09/delta.js",
+        "iterations/09/field.js",
+        "iterations/09/model.js",
+      ],
+    ],
+    [
+      "Desire paths",
+      "Traces of migration",
+      ["delta.js", "field.js", "model.js"],
+    ],
   ];
   const params = new URLSearchParams(location.search);
   const num = (i) => String(i + 1).padStart(2, "0");
