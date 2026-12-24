@@ -32,42 +32,37 @@ const options = {
   count: ["Agents", 10, 200, 90, 5, ""],
   range: ["Clearing radius", 20, 400, 250, 5, " px"],
   diffusion: ["Land diffusion", 0, 200, 100, 5, "%"],
-  population: ["Settlers", 80, 1200, 480, 20, ""],
+  population: ["Population", 80, 1200, 480, 20, ""],
   pace: ["Forest pace", 1, 8, 4, 1, "×"],
   growth: ["Regrowth", 0, 200, 80, 5, "%"],
-  space: ["Crowd avoidance", 0, 200, 100, 5, "%"],
+  density: ["Density threshold", 10, 95, 35, 5, ""],
+  resources: ["Resource threshold", 20, 95, 55, 5, "%"],
   radius: ["Clearing radius", 25, 200, 110, 5, " px"],
   impact: ["Disturbance", 0, 200, 100, 5, "%"],
-  grazing: ["Footfall", 0, 200, 85, 5, "%"],
 };
 function setMode(m) {
   mode = m;
   all("nav button").forEach((b, i) => b.setAttribute("aria-pressed", i === m));
   $("#legend").innerHTML =
     (swarm()
-      ? '<span><i style="background:' + gold + '"></i>Settlers</span>'
-      : "") + (forest() ? "<span><i></i>Canopy</span>" : "");
+      ? '<span><i style="background:' +
+        gold +
+        '"></i>Roaming</span><span><i style="background:#fffce4"></i>Gathering</span><span><i style="background:#ef5135"></i>Settled</span>'
+      : "") + (m === 1 ? "<span><i></i>Canopy</span>" : "");
   $("#hint").textContent =
+    m === 1 ? "Move to clear · Click to plant" : "Click to replenish resources";
+  series =
     m === 1
-      ? "Move to clear · Click to plant"
-      : "Click to establish a meeting point";
-  series = [
-    [
-      ["Mean speed", gold, 36, " px/s"],
-      ["Worn paths", blue, 100, " cells"],
-      ["Built plots", green, 100, ""],
-    ],
-    [
-      ["Canopy density", green, 100, "%"],
-      ["Cleared land", gold, 100, "%"],
-      ["Water cover", blue, 100, "%"],
-    ],
-    [
-      ["Mean speed", gold, 36, " px/s"],
-      ["Canopy density", green, 100, "%"],
-      ["Built plots", blue, 100, ""],
-    ],
-  ][m];
+      ? [
+          ["Canopy density", green, 100, "%"],
+          ["Cleared land", gold, 100, "%"],
+          ["Water cover", blue, 100, "%"],
+        ]
+      : [
+          ["Settled population", gold, 100, "%"],
+          ["Settled cells", "#ff8269", 100, ""],
+          ["Local resources", blue, 100, "%"],
+        ];
   if (delta.original) {
     $("#legend").textContent = m ? "Branching trees" : "Cursor swarm";
     $("#hint").textContent = m
@@ -100,9 +95,9 @@ function setMode(m) {
   for (let key of delta.original
     ? [m ? "range" : "count"]
     : [
-        ["population", "space"],
+        ["population", "density", "resources"],
         ["radius", "impact", "pace", "growth"],
-        ["population", "grazing", "pace", "growth"],
+        ["population", "density", "resources", "pace", "growth"],
       ][m].concat("diffusion")) {
     const [name, lo, hi, val, step, unit] = options[key],
       label = document.createElement("label");
@@ -148,7 +143,14 @@ function step() {
 function render() {
   delta.draw(ctx, mode, pointer, settings);
 }
+function probe() {
+  if (mode !== 1 && !delta.original)
+    $("#hint").textContent = pointer
+      ? delta.inspect(pointer) + " · Click to replenish"
+      : "Click to replenish resources";
+}
 function chart() {
+  probe();
   $("time").textContent = [Math.floor(tick / 3600), Math.floor(tick / 60) % 60]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
@@ -211,11 +213,18 @@ function point(e) {
     ),
   };
 }
-field.onpointermove = point;
-field.onpointerleave = () => (pointer = null);
+field.onpointermove = (e) => {
+  point(e);
+  probe();
+};
+field.onpointerleave = () => {
+  pointer = null;
+  probe();
+};
 field.onpointerdown = (e) => {
   point(e);
   delta.act(pointer, mode);
+  probe();
   render();
 };
 function play(stopped) {

@@ -120,8 +120,6 @@ function watershed(W, H) {
     water = grid(),
     grain = grid(),
     fertility = grid(),
-    visits = grid(),
-    activity = grid(),
     original = grid(),
     patch = grid(),
     reserve = grid(),
@@ -142,11 +140,6 @@ function watershed(W, H) {
     list.filter((j) => abs(j - i) === 1 || abs(j - i) === w),
   );
   const dist = (a, b) => Math.hypot(X(a) - X(b), Y(a) - Y(b));
-  const lengths = new Float32Array(9 * n);
-  const link = (i, j) =>
-    9 * i + 3 * (floor(j / w) - floor(i / w)) + (j % w) - (i % w) + 4;
-  for (let i = 0; i < n; i++)
-    for (const j of near[i]) lengths[link(i, j)] = dist(i, j) / 8;
   for (let i = 0; i < n; i++) {
     const x = X(i),
       y = Y(i),
@@ -164,10 +157,7 @@ function watershed(W, H) {
     fertility[i] = clamp(0.65 + 0.58 * fbm(x / 80, y / 80));
   }
   original.set(fertility);
-  const goals = [],
-    people = [],
-    edges = new Map();
-  let pin, dirty, stats, clock, protectedCell;
+  let dirty, stats, clock, protectedCell;
   let forestClock, extraSteps;
   function succession(i, s, spread, land, pressure) {
     // A stand recruits across its perimeter. Dense stands slowly deplete
@@ -226,22 +216,18 @@ function watershed(W, H) {
   function landscape(s, m, p) {
     let dry = 0,
       cover = 0,
-      houses = 0,
-      lost = 0,
-      roads = 0;
+      lost = 0;
     const radius = s.radius || 0;
     for (let i = 0; i < n; i++) {
-      let social = 0,
-        flux = 0,
+      let flux = 0,
         diff = 0,
         spread = 0;
       for (const j of cross[i]) {
-        social += visits[j] - visits[i];
         flux += (bed[j] - bed[i]) * (1 - 0.7 * max(trees[i], trees[j]));
         diff += wet[j] - wet[i];
         spread += trees[j] - trees[i];
       }
-      activity[i] = clamp(visits[i] * 0.975 + 0.13 * social);
+
       const bank = clamp(1 - abs(z[i]) / 58);
       change[i] =
         s.diffusion *
@@ -268,25 +254,17 @@ function watershed(W, H) {
       if (pressure > 0 && land) lost++;
       const use = traffic[i];
       trail[i] = land ? clamp(trail[i] * 0.996 + use * 0.062) : 0;
-      const demand = land
-        ? clamp(
-            (visits[i] - 0.025) * 3.8 +
-              max(0, trail[i] - 0.75) * fertility[i] * 0.61,
-          ) *
-          (0.35 + wet[i]) *
-          (1 - 0.65 * trees[i])
-        : 0;
-      built[i] = clamp(built[i] + (demand - built[i]) * (land ? 0.012 : 0.13));
+      const demand = land && settled[i] ? clamp(0.4 + pop[i] * 0.65) : 0;
+      built[i] = clamp(
+        built[i] + (demand - built[i]) * (land ? (demand ? 0.14 : 0.025) : 0.3),
+      );
       traffic[i] = 0;
       if (land) {
         dry++;
         cover += changeTree[i];
-        if (built[i] > 0.18) houses++;
-        if (trail[i] > 0.22) roads++;
       }
     }
     for (let i = 0; i < n; i++) {
-      visits[i] = activity[i];
       wet[i] = water[i];
       bed[i] += change[i];
       trees[i] = changeTree[i];
@@ -297,164 +275,168 @@ function watershed(W, H) {
           : (1 + trees[i] * 1.8 + wet[i] * 0.65 + max(0, z[i] - 90) * 0.004) *
             (1 - 0.42 * trail[i]);
     }
-    for (const [key, v] of edges) {
-      if (v < 0.03) edges.delete(key);
-      else edges.set(key, v * 0.995);
-    }
     stats = {
       cover: (100 * cover) / max(1, dry),
-      houses,
-      roads,
+
       lost: (100 * lost) / max(1, dry),
       water: 100 * (1 - dry / n),
     };
     dirty = true;
   }
   const changeTree = grid();
-  // Travel time includes both endpoints, grade, and diagonal distance.
-  function weight(i, j) {
-    const slope =
-      abs(z[i] - z[j]) * 0.044 * (1 - 0.52 * min(trail[i], trail[j]));
-    return ((cost[i] + cost[j]) * 0.5 + slope) * lengths[link(i, j)];
+  // A continuous cellular automaton. A cell holds population mass, never a
+  // list of travelers. Fluxes read one generation and write the next.
+  const pop = new Float64Array(n),
+    next = new Float64Array(n);
+  const supply = grid(),
+    appeal = grid(),
+    vx = grid(),
+    vy = grid(),
+    mx = grid(),
+    my = grid();
+  const settled = new Uint8Array(n),
+    streak = new Uint8Array(n);
+  const weights = new Float64Array(8);
+  let total = 0,
+    measures,
+    pulse,
+    populationChanged;
+  function capacity(i) {
+    return z[i] > 0
+      ? clamp(
+          0.13 +
+            0.42 * fertility[i] +
+            0.3 * wet[i] +
+            0.24 * trees[i] -
+            0.13 * built[i],
+        )
+      : 0;
   }
-  // Multi-directional relaxation of a cost-to-go field shared by travelers.
-  function route(goal) {
-    const d = goal.d;
-    d.fill(1e7);
-    d[goal.i] = 0;
-    for (let pass = 0; pass < 6; pass++) {
-      let changed = false;
-      for (let k = 0; k < n; k++) {
-        let i = pass % 2 ? n - 1 - k : k;
-        for (const j of near[i]) {
-          if (d[j] >= d[i]) continue;
-          const v = d[j] + weight(i, j);
-          if (v < d[i] - 0.0001) {
-            d[i] = v;
-            changed = true;
-          }
+  function seedPopulation(s) {
+    total = s.population;
+    settled.fill(0);
+    streak.fill(0);
+    pop.fill(0);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      supply[i] = capacity(i);
+      const angle = 7 * patch[i];
+      vx[i] = cos(angle);
+      vy[i] = sin(angle);
+      if (z[i] <= 0) continue;
+      const wave = clamp(0.32 + fbm(X(i) / 110 + 2, Y(i) / 110 + 7));
+      pop[i] = wave ** 5;
+      sum += pop[i];
+    }
+    for (let i = 0; i < n; i++) pop[i] *= total / sum;
+    measure();
+  }
+  function measure() {
+    populationChanged = true;
+    let fixed = 0,
+      stock = 0,
+      cells = 0;
+    for (let i = 0; i < n; i++) {
+      if (settled[i]) {
+        fixed += pop[i];
+        cells++;
+      }
+      stock += pop[i] * supply[i];
+    }
+    measures = [(100 * fixed) / total, cells, (100 * stock) / total];
+  }
+  function migrate(s) {
+    const threshold = s.density / 100,
+      need = s.resources / 100;
+    if (total !== s.population) {
+      for (let i = 0; i < n; i++) pop[i] *= s.population / total;
+      total = s.population;
+    }
+    // Require sustained concentration, then keep a lower exit threshold.
+    for (let i = 0; i < n; i++) {
+      const mass = pop[i];
+      if (settled[i]) {
+        if (z[i] <= 0 || supply[i] < need * 0.45 || mass < threshold * 0.38) {
+          settled[i] = 0;
+          streak[i] = 0;
         }
+      } else {
+        streak[i] =
+          z[i] > 0 && mass >= threshold && supply[i] >= need
+            ? streak[i] + 1
+            : 0;
+        if (streak[i] >= 9) settled[i] = 1;
       }
-      if (!changed) break;
+      appeal[i] =
+        4.5 * supply[i] +
+        2.9 * min(mass, 0.55) -
+        3.2 * max(0, mass - 0.62) -
+        0.65 * settled[i] +
+        0.45 * trail[i] -
+        0.32 * cost[i];
     }
-  }
-  function site(skip) {
-    let best = -1,
-      score = -1;
-    for (let k = 0; k < 430; k++) {
-      const i = floor(rand() * n);
-      if (z[i] < 6 || z[i] > 300) continue;
-      const spacing = goals.reduce(
-        (a, g) => (g === skip ? a : min(a, dist(i, g.i))),
-        160,
+    next.fill(0);
+    mx.fill(0);
+    my.fill(0);
+    for (let i = 0; i < n; i++) {
+      const mass = pop[i];
+      if (mass < 1e-8) {
+        next[i] += mass;
+        continue;
+      }
+      const rate = settled[i]
+        ? 0.003 + 0.48 * max(0, 1 - 0.74 / mass)
+        : min(0.9, 0.85 / (0.7 + 0.22 * cost[i])) * (streak[i] ? 0.38 : 1);
+      const moving = mass * rate,
+        staying = mass - moving;
+      next[i] += staying;
+      mx[i] += staying * vx[i];
+      my[i] += staying * vy[i];
+      let sum = 0,
+        k = 0;
+      for (const j of near[i]) {
+        const dx = (j % w) - (i % w),
+          dy = floor(j / w) - floor(i / w);
+        const dir = (dx * vx[i] + dy * vy[i]) * (dx && dy ? 0.707 : 1);
+        const grade = abs(z[i] - z[j]);
+        const score =
+          appeal[j] + 2.35 * dir - 0.052 * grade - (dx && dy ? 0.36 : 0);
+        sum += weights[k++] = Math.exp(max(-35, score));
+      }
+      k = 0;
+      for (const j of near[i]) {
+        const amount = (moving * weights[k++]) / sum;
+        next[j] += amount;
+        mx[j] += amount * ((j % w) - (i % w));
+        my[j] += amount * (floor(j / w) - floor(i / w));
+      }
+      traffic[i] += moving * 0.37 + settled[i] * mass * 0.08;
+    }
+    for (let i = 0; i < n; i++) {
+      const mass = next[i];
+      const a = mx[i] + 0.014 * mass * cos(clock * 0.008 + patch[i] * 4);
+      const b = my[i] + 0.014 * mass * sin(clock * 0.008 + patch[i] * 4);
+      const norm = max(0.4 * mass, Math.sqrt(a * a + b * b), 1e-12);
+      vx[i] = a / norm;
+      vy[i] = b / norm;
+      supply[i] = clamp(
+        supply[i] +
+          0.018 * (capacity(i) - supply[i]) -
+          mass * (settled[i] ? 0.01 : 0.003),
       );
-      const value =
-        (0.46 * wet[i] + fertility[i] + built[i] * 2 + 0.28 * rand()) *
-        min(1, spacing / 155);
-      if (value > score) {
-        score = value;
-        best = i;
-      }
+      pop[i] = mass;
     }
-    return best < 0 ? z.findIndex((v) => v > 0) : best;
-  }
-  function choose(a) {
-    let best = -1;
-    for (const g of goals) {
-      if (g === a.goal || g.i === a.i) continue;
-      const score =
-        ((0.15 + rand() ** 2) * (1 + 1.5 * built[g.i] + wet[g.i])) /
-        (60 + g.d[a.i]);
-      if (score > best) {
-        best = score;
-        a.target = g;
-      }
-    }
-    a.goal = a.target;
-  }
-  function spawn() {
-    const home = goals[floor(rand() * goals.length)];
-    let i = home.i;
-    for (let k = 0; k < 5; k++) {
-      let j = cell(
-        X(home.i) + rand() * 130 - 65,
-        Y(home.i) + rand() * 130 - 65,
-      );
-      if (z[j] > 0) {
-        i = j;
-        break;
-      }
-    }
-    const a = {
-      i,
-      x: X(i),
-      y: Y(i),
-      goal: home,
-      pace: 0.76 + rand() * 0.48,
-      rest: 0,
-      next: i,
-      tx: X(i),
-      ty: Y(i),
-    };
-    choose(a);
-    return a;
-  }
-  function walk(a, s) {
-    if (a.rest > 0) {
-      a.rest--;
-      return 0;
-    }
-    if (a.next === a.i) {
-      if (a.i === a.goal.i) {
-        visits[a.i] = min(1, visits[a.i] + 0.55);
-        traffic[a.i] += 1;
-        a.rest = 30 + floor(rand() * 170);
-        choose(a);
-        return 0;
-      }
-      let best = Infinity;
-      const d = a.goal.d;
-      for (const j of near[a.i]) {
-        const v =
-          d[j] +
-          weight(a.i, j) * (0.7 + rand() * 0.6) +
-          traffic[j] * (s.space ?? 100) * 0.004;
-        if (v < best) {
-          best = v;
-          a.next = j;
-        }
-      }
-      a.tx = X(a.next) + rand() * 4 - 2;
-      a.ty = min(H - 1, Y(a.next) + rand() * 4 - 2);
-    }
-    const dx = a.tx - a.x,
-      dy = a.ty - a.y,
-      len = Math.hypot(dx, dy);
-    const stride = min(
-      len,
-      (0.51 * a.pace) /
-        max(1.05, weight(a.i, a.next) / lengths[link(a.i, a.next)]),
-    );
-    if (len > 0) {
-      a.x += (dx * stride) / len;
-      a.y += (dy * stride) / len;
-    }
-    if (len <= stride + 0.00001) {
-      const key = min(a.i, a.next) * n + max(a.i, a.next);
-      edges.set(key, min(12, (edges.get(key) || 0) + 1));
-      a.i = a.next;
-      traffic[a.i]++;
-    }
-    return stride;
+    measure();
   }
   function reset(s, m) {
     clock = forestClock = extraSteps = 0;
-    pin = null;
+    pulse = null;
+    settled.fill(0);
+    pop.fill(0);
     protectedCell = -1;
-    people.length = goals.length = 0;
-    edges.clear();
+
     fertility.set(original);
-    visits.fill(0);
+
     bed.set(elevation);
     z.set(bed);
     trail.fill(0);
@@ -471,12 +453,7 @@ function watershed(W, H) {
             );
     }
     landscape(s, m, null);
-    if (m !== 1)
-      for (let k = 0; k < 17; k++) {
-        let g = { i: site(), d: grid() };
-        route(g);
-        goals.push(g);
-      }
+    if (m !== 1) seedPopulation(s);
   }
   function advance(s, m, p) {
     clock++;
@@ -485,26 +462,8 @@ function watershed(W, H) {
       forestClock += 15;
       landscape(s, m, p);
     }
-    if (m !== 1 && clock % 30 === 0) {
-      const g = goals[(clock / 30) % goals.length];
-      if (
-        g !== pin &&
-        (z[g.i] < 1 || (clock > 1200 && clock % 150 === 0 && built[g.i] < 0.15))
-      )
-        g.i = site(g);
-      route(g);
-    }
-    const count = s.population || 0;
-    while (people.length < count) people.push(spawn());
-    people.length = count;
-    let distance = 0;
-    for (const a of people) distance += walk(a, s);
-    const speed = (distance * 60) / max(1, count);
-    return m === 1
-      ? [stats.cover, stats.lost, stats.water]
-      : m === 0
-        ? [speed, stats.roads, stats.houses]
-        : [speed, stats.cover, stats.houses];
+    if (m !== 1 && clock % 10 === 0) migrate(s);
+    return m === 1 ? [stats.cover, stats.lost, stats.water] : measures;
   }
   function act(p, m) {
     let i = cell(p.x, p.y);
@@ -524,17 +483,14 @@ function watershed(W, H) {
       fertility[i] = 1;
       for (const j of near[i]) if (z[j] > 0) trees[j] = 0.9;
     } else {
-      if (!pin) {
-        pin = { i, d: grid() };
-        goals.push(pin);
-      }
-      pin.i = i;
-      route(pin);
-      for (const a of people) if (rand() < 0.36) a.goal = pin;
+      pulse = { i, start: clock };
+      for (let j = 0; j < n; j++)
+        if (z[j] > 0)
+          supply[j] = clamp(supply[j] + 0.85 * max(0, 1 - dist(i, j) / 85));
     }
     dirty = true;
   }
-  // Render the same evolving elevation grid used for routing. Subcell texture
+  // Render the same evolving elevation grid used for migration. Subcell texture
   // is stable across redraws so slow bank movement remains legible.
   const terrain = layer(),
     map = terrain.createImageData(W, H),
@@ -612,61 +568,87 @@ function watershed(W, H) {
         terrain.globalAlpha = 1;
       }
     }
-    terrain.lineCap = "round";
-    for (let pass = 0; pass < 2; pass++)
-      for (const [key, use] of edges) {
-        if (use < 0.4) continue;
-        let i = floor(key / n),
-          j = key % n;
-        if (z[i] < 0 || z[j] < 0) continue;
-        terrain.strokeStyle = pass ? "#ffe3a3" : "#633d28";
-        terrain.globalAlpha = min(0.95, use * 0.24) * (pass ? 1 : 0.7);
-        terrain.lineWidth = 0.57 + min(3, use * 0.24) + (pass ? 0 : 1.5);
-        terrain.beginPath();
-        terrain.moveTo(X(i), Y(i));
-        terrain.lineTo(X(j), Y(j));
-        terrain.stroke();
+    // Repeated migration leaves paths, abandoned sites leave fading foundations.
+    for (let i = 0; i < n; i++)
+      if (z[i] > 0) {
+        const x = (i % w) * 8,
+          y = floor(i / w) * 8;
+        if (trail[i] > 0.08) {
+          terrain.globalAlpha = trail[i] * 0.38;
+          terrain.fillStyle = "#ffe5a2";
+          terrain.fillRect(x, y, 8, 8);
+        }
+        if (built[i] > 0.04) {
+          terrain.globalAlpha = built[i];
+          terrain.fillStyle = "#823332";
+          terrain.fillRect(x, y, 8, 8);
+          terrain.strokeStyle = "#ffdfb0";
+          terrain.strokeRect(x + 1, y + 1, 6, 6);
+        }
       }
     terrain.globalAlpha = 1;
-    for (let i = 0; i < n; i++)
-      if (built[i] > 0.18 && z[i] > 0) {
-        const x = X(i),
-          y = Y(i),
-          r = grain[i];
-        terrain.save();
-        terrain.translate(x, y);
-        terrain.rotate((r - 0.5) * 1.1);
-        for (let k = 0; k < min(3, floor(built[i] * 4) + 1); k++) {
-          terrain.rotate(PI / 2);
-          terrain.fillStyle = "#27342f";
-          terrain.fillRect(3, 4, 6, 5);
-          terrain.fillStyle = r > 0.4 ? "#cf5837" : "#ffde9b";
-          terrain.fillRect(2, 2, 6, 5);
-          terrain.fillStyle = "#fff4cd";
-          terrain.fillRect(2, 2, 6, 1.6);
-        }
-        terrain.restore();
-      }
     dirty = false;
   }
   function draw(c, m, p, s) {
+    if (pulse && clock - pulse.start >= 100) {
+      pulse = null;
+      populationChanged = true;
+    }
+    if (m !== 1 && !dirty && !populationChanged && !pulse) return;
+    populationChanged = false;
     if (dirty) paint();
     c.drawImage(terrain.canvas, 0, 0);
-    for (let a of people) {
-      if (a.rest) continue;
-      dot(c, a.x + 0.8, a.y + 1, 3.35, "#23132cbc");
-      dot(c, a.x, a.y, 2.65, z[a.i] < 0 ? "#b7f9ff" : "#ff6922");
-      dot(c, a.x - 0.4, a.y - 0.7, 1.65, "#fffacc");
+    if (m !== 1) {
+      for (let i = 0; i < n; i++) {
+        if (pop[i] < 0.012) continue;
+        const x = (i % w) * 8,
+          y = floor(i / w) * 8;
+        if (settled[i]) {
+          c.fillStyle = "#ef5135";
+          c.fillRect(x, y, 8, 8);
+          c.fillStyle = "#fff1bc";
+          c.fillRect(x + 1, y + 1, 6, 2);
+          c.fillRect(x + 1, y + 2, 2, 5);
+        } else {
+          c.globalAlpha = clamp(Math.sqrt(pop[i]) * 1.24);
+          c.fillStyle = streak[i] ? "#fffce4" : "#ffb333";
+          c.fillRect(x, y, 8, 8);
+        }
+        c.globalAlpha = 1;
+      }
     }
-    if (pin || (m === 1 && p)) {
-      const x = pin ? X(pin.i) : p.x,
-        y = pin ? Y(pin.i) : p.y;
+    if ((m === 1 && p) || (m !== 1 && pulse && clock - pulse.start < 100)) {
       c.strokeStyle = "#fffde1";
       c.lineWidth = 1.4;
       c.beginPath();
-      c.arc(x, y, pin ? 12 + sin(clock / 24) * 3 : s.radius, 0, 2 * PI);
+      if (m === 1) c.arc(p.x, p.y, s.radius, 0, 2 * PI);
+      else
+        c.arc(
+          X(pulse.i),
+          Y(pulse.i),
+          5 + 0.8 * (clock - pulse.start),
+          0,
+          2 * PI,
+        );
       c.stroke();
     }
   }
-  return { reset, advance, act, draw };
+  function inspect(p) {
+    const i = cell(p.x, p.y);
+    return (
+      (settled[i]
+        ? "Settled"
+        : streak[i]
+          ? "Gathering"
+          : pop[i] > 0.01
+            ? "Roaming"
+            : "Open") +
+      " · Density " +
+      (100 * pop[i]).toFixed(0) +
+      " · Resources " +
+      Math.round(100 * supply[i]) +
+      "%"
+    );
+  }
+  return { reset, advance, act, draw, inspect };
 }

@@ -326,7 +326,7 @@ h2 {
 }
 #editions {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 6px;
   margin-bottom: 18px;
 }
@@ -369,7 +369,7 @@ h2 {
 .origins #field {
   object-fit: contain;
 }
-@media (max-width: 1060px) {
+@media (max-width: 1350px) {
   #editions em {
     display: none;
   }
@@ -391,5 +391,15 @@ h2 {
       sans-serif;
     padding: 7px;
   }
+}
 
+@media (max-width: 1000px) and (min-width: 761px) {
+  #editions {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  #editions a:last-child {
+    grid-column: span 2;
+  }
 }

@@ -27,7 +27,12 @@
       "Forest succession",
       ["iterations/05/delta.js", "iterations/05/field.js"],
     ],
-    ["Forest rhythms", "Adjustable pace", ["delta.js", "field.js"]],
+    [
+      "Forest rhythms",
+      "Adjustable pace",
+      ["iterations/06/delta.js", "iterations/06/field.js"],
+    ],
+    ["Thresholds", "Cellular settlement", ["delta.js", "field.js"]],
   ];
   const params = new URLSearchParams(location.search);
   const num = (i) => String(i + 1).padStart(2, "0");
