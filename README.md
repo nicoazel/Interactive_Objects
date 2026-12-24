@@ -12,9 +12,10 @@ Choose an edition in the top row to start a fresh run. The index keeps the selec
 | [02 First ecosystem](https://nicoazel.github.io/Interactive_Objects/?v=02) | d31bff8 | Trails, grazing and regrowth |
 | [03 Amber Delta](https://nicoazel.github.io/Interactive_Objects/?v=03) | 6ad0e5d | Gray–Scott reaction–diffusion |
 | [04 Settlements](https://nicoazel.github.io/Interactive_Objects/?v=04) | b45afc5 | Terrain, travel and construction |
-| [05 Shifting groves](https://nicoazel.github.io/Interactive_Objects/?v=05) | Current | Forest succession and shifting clearings |
+| [05 Shifting groves](https://nicoazel.github.io/Interactive_Objects/?v=05) | 844aa6d | Forest succession and shifting clearings |
+| [06 Forest rhythms](https://nicoazel.github.io/Interactive_Objects/?v=06) | Current | Independent forest pace |
 
-Origins runs the original JavaScript classes through a Canvas drawing adapter with playback, responsive sizing and measurements. The forest includes the tree sites inside the original viewport. Editions 02 through 04 use archived simulation scripts with a shared page layout. Earlier editions retain their original tree growth rules.
+Origins runs the original JavaScript classes through a Canvas drawing adapter with playback, responsive sizing and measurements. The forest includes the tree sites inside the original viewport. Editions 02 through 05 use archived simulation scripts with a shared page layout. Earlier editions retain their original tree growth rules.
 
 To add an edition, first copy the current simulation scripts into a numbered directory under iterations. Update their entry in iterations.js to point there and append the new entry. Keep the existing numbers stable.
 
@@ -30,7 +31,7 @@ Land diffusion controls the rate of bed change. Even at zero, soil moisture stil
 
 ## Forest succession
 
-In [Forest mode](https://nicoazel.github.io/Interactive_Objects/?v=05&mode=forest), watch one area for 30–60 simulated seconds. Crowns have fixed positions and diameters. New trees fade into gaps near established stands. Nearby cover, a local seed bank, moisture, fertility and a drifting front determine recruitment. Dense patches deplete a local reserve. Gaps replenish it. Trails and occupied ground inhibit recruitment, so groups split, merge and recede around travel corridors.
+In [Forest mode](https://nicoazel.github.io/Interactive_Objects/?v=06&mode=forest), watch one area for 5–10 simulated seconds. Forest pace defaults to 4× and controls recruitment, loss, local reserves and drifting moisture fronts independently of the simulation speed. Select 1× for the previous pace. Crowns have fixed positions and diameters. New trees fade into gaps near established stands. Nearby cover, a local seed bank, moisture, fertility and a drifting front determine recruitment. Dense patches deplete a local reserve. Gaps replenish it. Trails and occupied ground inhibit recruitment, so groups split, merge and recede around travel corridors.
 
 ## Model
 

@@ -22,7 +22,12 @@
       "Paths and terrain",
       ["iterations/04/delta.js", "iterations/04/field.js"],
     ],
-    ["Shifting groves", "Forest succession", ["delta.js", "field.js"]],
+    [
+      "Shifting groves",
+      "Forest succession",
+      ["iterations/05/delta.js", "iterations/05/field.js"],
+    ],
+    ["Forest rhythms", "Adjustable pace", ["delta.js", "field.js"]],
   ];
   const params = new URLSearchParams(location.search);
   const num = (i) => String(i + 1).padStart(2, "0");

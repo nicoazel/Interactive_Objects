@@ -33,6 +33,7 @@ const options = {
   range: ["Clearing radius", 20, 400, 250, 5, " px"],
   diffusion: ["Land diffusion", 0, 200, 100, 5, "%"],
   population: ["Settlers", 80, 1200, 480, 20, ""],
+  pace: ["Forest pace", 1, 8, 4, 1, "×"],
   growth: ["Regrowth", 0, 200, 80, 5, "%"],
   space: ["Crowd avoidance", 0, 200, 100, 5, "%"],
   radius: ["Clearing radius", 25, 200, 110, 5, " px"],
@@ -100,8 +101,8 @@ function setMode(m) {
     ? [m ? "range" : "count"]
     : [
         ["population", "space"],
-        ["radius", "impact", "growth"],
-        ["population", "grazing", "growth"],
+        ["radius", "impact", "pace", "growth"],
+        ["population", "grazing", "pace", "growth"],
       ][m].concat("diffusion")) {
     const [name, lo, hi, val, step, unit] = options[key],
       label = document.createElement("label");

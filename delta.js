@@ -168,6 +168,60 @@ function watershed(W, H) {
     people = [],
     edges = new Map();
   let pin, dirty, stats, clock, protectedCell;
+  let forestClock, extraSteps;
+  function succession(i, s, spread, land, pressure) {
+    // A stand recruits across its perimeter. Dense stands slowly deplete
+    // their local reserve, allowing glades to open and recover.
+    const density = trees[i];
+    const neighbors = clamp(density + spread / cross[i].length);
+    const growth = (s.growth ?? 80) / 80;
+    // A slow, spatially correlated shift in growing conditions. Sample a
+    // drifting moisture front rather than giving each stem its own timer.
+    const front = noise(
+      X(i) / 87 - forestClock / 1550 + patch[i] * 0.48,
+      Y(i) / 85 - forestClock / 3800,
+    );
+    const habitat = clamp(
+      0.225 +
+        0.77 * front +
+        0.43 * fertility[i] +
+        0.29 * wet[i] +
+        0.23 * patch[i] -
+        0.63 * trail[i] -
+        0.85 * built[i],
+    );
+    const vigor = habitat + 0.75 * reserve[i] - 0.91;
+    const recruitment =
+      (neighbors * 0.13 + seedBank[i] ** 5 * 0.005) * clamp(vigor * 3);
+    const loss =
+      0.008 + 0.14 * clamp(-vigor * 3) + 0.05 * trail[i] + 0.06 * built[i];
+    const next = !land
+      ? 0
+      : clamp(
+          density +
+            growth * recruitment * (1 - density) -
+            density * loss -
+            pressure,
+        );
+    reserve[i] = clamp(
+      reserve[i] + 0.0042 * (1 - density) * (0.55 + wet[i]) - 0.005 * density,
+    );
+    return next;
+  }
+  // Distribute extra succession passes between landscape updates. Use the
+  // same stable time step and apply footfall and clearing only at 4 Hz.
+  function advanceForest(s) {
+    extraSteps += s.pace - 1;
+    if (extraSteps < 15) return;
+    extraSteps -= 15;
+    forestClock += 15;
+    for (let i = 0; i < n; i++) {
+      let spread = 0;
+      for (const j of cross[i]) spread += trees[j] - trees[i];
+      changeTree[i] = succession(i, s, spread, z[i] > 0, 0);
+    }
+    trees.set(changeTree);
+  }
   // Update moisture, bank erosion, vegetation and occupation together at 4 Hz.
   function landscape(s, m, p) {
     let dry = 0,
@@ -210,43 +264,7 @@ function watershed(W, H) {
         clearing && i !== protectedCell
           ? s.impact * 0.001
           : traffic[i] * (s.grazing ?? 90) * 0.00032;
-      // A stand recruits across its perimeter. Dense stands slowly deplete
-      // their local reserve, allowing glades to open and recover.
-      const density = trees[i];
-      const neighbors = clamp(density + spread / cross[i].length);
-      const growth = (s.growth ?? 80) / 80;
-      // A slow, spatially correlated shift in growing conditions. Sample a
-      // drifting moisture front rather than giving each stem its own timer.
-      const front = noise(
-        X(i) / 87 - clock / 1550 + patch[i] * 0.48,
-        Y(i) / 85 - clock / 3800,
-      );
-      const habitat = clamp(
-        0.225 +
-          0.77 * front +
-          0.43 * fertility[i] +
-          0.29 * wet[i] +
-          0.23 * patch[i] -
-          0.63 * trail[i] -
-          0.85 * built[i],
-      );
-      const vigor = habitat + 0.75 * reserve[i] - 0.91;
-      const recruitment =
-        (neighbors * 0.13 + seedBank[i] ** 5 * 0.005) * clamp(vigor * 3);
-      const loss =
-        0.008 + 0.14 * clamp(-vigor * 3) + 0.05 * trail[i] + 0.06 * built[i];
-      changeTree[i] =
-        m === 0 || !land
-          ? 0
-          : clamp(
-              density +
-                growth * recruitment * (1 - density) -
-                density * loss -
-                pressure,
-            );
-      reserve[i] = clamp(
-        reserve[i] + 0.0042 * (1 - density) * (0.55 + wet[i]) - 0.005 * density,
-      );
+      changeTree[i] = m === 0 ? 0 : succession(i, s, spread, land, pressure);
       if (pressure > 0 && land) lost++;
       const use = traffic[i];
       trail[i] = land ? clamp(trail[i] * 0.996 + use * 0.062) : 0;
@@ -290,7 +308,7 @@ function watershed(W, H) {
       lost: (100 * lost) / max(1, dry),
       water: 100 * (1 - dry / n),
     };
-    if (clock % 30 === 0) dirty = true;
+    dirty = true;
   }
   const changeTree = grid();
   // Travel time includes both endpoints, grade, and diagonal distance.
@@ -430,7 +448,7 @@ function watershed(W, H) {
     return stride;
   }
   function reset(s, m) {
-    clock = 0;
+    clock = forestClock = extraSteps = 0;
     pin = null;
     protectedCell = -1;
     people.length = goals.length = 0;
@@ -462,7 +480,11 @@ function watershed(W, H) {
   }
   function advance(s, m, p) {
     clock++;
-    if (clock % 15 === 0) landscape(s, m, p);
+    if (m !== 0) advanceForest(s);
+    if (clock % 15 === 0) {
+      forestClock += 15;
+      landscape(s, m, p);
+    }
     if (m !== 1 && clock % 30 === 0) {
       const g = goals[(clock / 30) % goals.length];
       if (

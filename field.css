@@ -326,7 +326,7 @@ h2 {
 }
 #editions {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 6px;
   margin-bottom: 18px;
 }
@@ -391,7 +391,5 @@ h2 {
       sans-serif;
     padding: 7px;
   }
-  #editions a:last-child {
-    grid-column: span 2;
-  }
+
 }
