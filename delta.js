@@ -158,29 +158,40 @@ function watershed(W, H) {
   }
   original.set(fertility);
   let dirty, stats, clock, protectedCell;
-  let forestClock, extraSteps;
+  let extraSteps;
+  const resting = new Uint8Array(n),
+    runoff = grid(),
+    lastMass = grid(),
+    outflow = grid(),
+    lastSupply = grid(),
+    lastCapacity = grid(),
+    lastCover = grid(),
+    lastWet = grid(),
+    lastBed = grid();
+  const gates = { density: 0, resources: 0 };
+  const entrySteps = 9,
+    exitDensity = 0.38,
+    exitResource = 0.45;
+  let generation = 0;
   function succession(i, s, spread, land, pressure) {
     // A stand recruits across its perimeter. Dense stands slowly deplete
     // their local reserve, allowing glades to open and recover.
     const density = trees[i];
     const neighbors = clamp(density + spread / cross[i].length);
     const growth = (s.growth ?? 80) / 80;
-    // A slow, spatially correlated shift in growing conditions. Sample a
-    // drifting moisture front rather than giving each stem its own timer.
-    const front = noise(
-      X(i) / 87 - forestClock / 1550 + patch[i] * 0.48,
-      Y(i) / 85 - forestClock / 3800,
-    );
+    // Hysteresis in nutrient availability produces local growth and dieback.
+    if (reserve[i] < 0.23) resting[i] = 1;
+    else if (reserve[i] > 0.58) resting[i] = 0;
+    lastCover[i] = density;
     const habitat = clamp(
-      0.225 +
-        0.77 * front +
+      0.32 +
         0.43 * fertility[i] +
         0.29 * wet[i] +
         0.23 * patch[i] -
         0.63 * trail[i] -
         0.85 * built[i],
     );
-    const vigor = habitat + 0.75 * reserve[i] - 0.91;
+    const vigor = resting[i] ? -0.19 : habitat + 0.76 * reserve[i] - 0.81;
     const recruitment =
       (neighbors * 0.13 + seedBank[i] ** 5 * 0.005) * clamp(vigor * 3);
     const loss =
@@ -194,7 +205,7 @@ function watershed(W, H) {
             pressure,
         );
     reserve[i] = clamp(
-      reserve[i] + 0.0042 * (1 - density) * (0.55 + wet[i]) - 0.005 * density,
+      reserve[i] + 0.006 * (1 - density) * (0.55 + wet[i]) - 0.007 * density,
     );
     return next;
   }
@@ -204,7 +215,7 @@ function watershed(W, H) {
     extraSteps += s.pace - 1;
     if (extraSteps < 15) return;
     extraSteps -= 15;
-    forestClock += 15;
+
     for (let i = 0; i < n; i++) {
       let spread = 0;
       for (const j of cross[i]) spread += trees[j] - trees[i];
@@ -219,15 +230,27 @@ function watershed(W, H) {
       lost = 0;
     const radius = s.radius || 0;
     for (let i = 0; i < n; i++) {
+      lastWet[i] = wet[i];
+      lastBed[i] = bed[i];
+      let slopeFlow = 0;
       let flux = 0,
         diff = 0,
         spread = 0;
       for (const j of cross[i]) {
         flux += (bed[j] - bed[i]) * (1 - 0.7 * max(trees[i], trees[j]));
         diff += wet[j] - wet[i];
+        // Pairwise transfer from higher to lower soil, bounded by donor water.
+        const slope = (bed[j] - bed[i]) / (35 + abs(bed[j] - bed[i]));
+        const donor = slope > 0 ? j : i;
+        slopeFlow +=
+          0.035 *
+          slope *
+          wet[donor] *
+          (1 - 0.5 * trees[donor] + 0.5 * built[donor]);
         spread += trees[j] - trees[i];
       }
 
+      runoff[i] = slopeFlow;
       const bank = clamp(1 - abs(z[i]) / 58);
       change[i] =
         s.diffusion *
@@ -238,6 +261,7 @@ function watershed(W, H) {
       water[i] = clamp(
         wet[i] +
           0.07 * diff +
+          slopeFlow +
           0.027 * (clamp(0.78 - z[i] / 115) - wet[i]) -
           0.009 * built[i] +
           0.002 * trees[i],
@@ -320,12 +344,10 @@ function watershed(W, H) {
     let sum = 0;
     for (let i = 0; i < n; i++) {
       supply[i] = capacity(i);
-      const angle = 7 * patch[i];
-      vx[i] = cos(angle);
-      vy[i] = sin(angle);
+      vx[i] = vy[i] = 0;
       if (z[i] <= 0) continue;
-      const wave = clamp(0.32 + fbm(X(i) / 110 + 2, Y(i) / 110 + 7));
-      pop[i] = wave ** 5;
+      // Start from resource-rich catchments. No assigned headings or towns.
+      pop[i] = Math.pow(max(0, supply[i] - 0.32), 4) / (1 + cost[i] * 0.3);
       sum += pop[i];
     }
     for (let i = 0; i < n; i++) pop[i] *= total / sum;
@@ -352,11 +374,21 @@ function watershed(W, H) {
       for (let i = 0; i < n; i++) pop[i] *= s.population / total;
       total = s.population;
     }
+    generation++;
+    gates.density = threshold;
+    gates.resources = need;
+    lastMass.set(pop);
+    lastSupply.set(supply);
+    outflow.fill(0);
     // Require sustained concentration, then keep a lower exit threshold.
     for (let i = 0; i < n; i++) {
       const mass = pop[i];
       if (settled[i]) {
-        if (z[i] <= 0 || supply[i] < need * 0.45 || mass < threshold * 0.38) {
+        if (
+          z[i] <= 0 ||
+          supply[i] < need * exitResource ||
+          mass < threshold * exitDensity
+        ) {
           settled[i] = 0;
           streak[i] = 0;
         }
@@ -365,7 +397,7 @@ function watershed(W, H) {
           z[i] > 0 && mass >= threshold && supply[i] >= need
             ? streak[i] + 1
             : 0;
-        if (streak[i] >= 9) settled[i] = 1;
+        if (streak[i] >= entrySteps) settled[i] = 1;
       }
       appeal[i] =
         4.5 * supply[i] +
@@ -389,6 +421,7 @@ function watershed(W, H) {
         : min(0.9, 0.85 / (0.7 + 0.22 * cost[i])) * (streak[i] ? 0.38 : 1);
       const moving = mass * rate,
         staying = mass - moving;
+      outflow[i] = moving;
       next[i] += staying;
       mx[i] += staying * vx[i];
       my[i] += staying * vy[i];
@@ -414,14 +447,15 @@ function watershed(W, H) {
     }
     for (let i = 0; i < n; i++) {
       const mass = next[i];
-      const a = mx[i] + 0.014 * mass * cos(clock * 0.008 + patch[i] * 4);
-      const b = my[i] + 0.014 * mass * sin(clock * 0.008 + patch[i] * 4);
+      const a = mx[i],
+        b = my[i];
+      lastCapacity[i] = capacity(i);
       const norm = max(0.4 * mass, Math.sqrt(a * a + b * b), 1e-12);
       vx[i] = a / norm;
       vy[i] = b / norm;
       supply[i] = clamp(
         supply[i] +
-          0.018 * (capacity(i) - supply[i]) -
+          0.018 * (lastCapacity[i] - supply[i]) -
           mass * (settled[i] ? 0.01 : 0.003),
       );
       pop[i] = mass;
@@ -429,7 +463,15 @@ function watershed(W, H) {
     measure();
   }
   function reset(s, m) {
-    clock = forestClock = extraSteps = 0;
+    clock = extraSteps = generation = 0;
+    resting.fill(0);
+    streak.fill(0);
+    supply.fill(0);
+    lastCover.fill(0);
+    outflow.fill(0);
+    lastMass.fill(0);
+    lastSupply.fill(0);
+    lastCapacity.fill(0);
     pulse = null;
     settled.fill(0);
     pop.fill(0);
@@ -459,7 +501,6 @@ function watershed(W, H) {
     clock++;
     if (m !== 0) advanceForest(s);
     if (clock % 15 === 0) {
-      forestClock += 15;
       landscape(s, m, p);
     }
     if (m !== 1 && clock % 10 === 0) migrate(s);
@@ -546,7 +587,7 @@ function watershed(W, H) {
       if (z[i] <= 0) {
         if (r < 0.3) {
           terrain.fillStyle = "#c2ffff75";
-          terrain.fillRect(x + sin(clock * 0.01 + i) * 2, y, 2 + 16 * r, 0.8);
+          terrain.fillRect(x + runoff[i] * 80, y, 2 + 16 * r, 0.8);
         }
       } else if (trees[i] > 0.025) {
         // Permanent, scattered stem locations. Vary occupancy, never diameter.
@@ -650,5 +691,38 @@ function watershed(W, H) {
       "%"
     );
   }
-  return { reset, advance, act, draw, inspect };
+  function ledger(p) {
+    const i = cell(p.x, p.y);
+    return {
+      i,
+      row: floor(i / w),
+      col: i % w,
+      generation,
+      entrySteps,
+      exitDensity,
+      exitResource,
+      gates: { ...gates },
+      before: lastMass[i],
+      out: outflow[i],
+      after: pop[i],
+      stock: lastSupply[i],
+      capacity: lastCapacity[i],
+      resources: supply[i],
+      streak: streak[i],
+      settled: !!settled[i],
+      dry: z[i] > 0,
+      trees: trees[i],
+      prevTrees: lastCover[i],
+      reserve: reserve[i],
+      resting: !!resting[i],
+      wet: wet[i],
+      prevWet: lastWet[i],
+      bed: bed[i],
+      prevBed: lastBed[i],
+      runoff: runoff[i],
+      trail: trail[i],
+      built: built[i],
+    };
+  }
+  return { reset, advance, act, draw, inspect, ledger };
 }

@@ -326,7 +326,7 @@ h2 {
 }
 #editions {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(8, 1fr);
   gap: 6px;
   margin-bottom: 18px;
 }
@@ -369,7 +369,7 @@ h2 {
 .origins #field {
   object-fit: contain;
 }
-@media (max-width: 1350px) {
+@media (max-width: 1550px) {
   #editions em {
     display: none;
   }
@@ -398,8 +398,78 @@ h2 {
     grid-template-columns: repeat(4, 1fr);
   }
 }
-@media (max-width: 760px) {
-  #editions a:last-child {
-    grid-column: span 2;
+aside[hidden] {
+  display: none;
+}
+#selection {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 2%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px solid white;
+  box-shadow: 0 0 0 2px #10221f;
+  pointer-events: none;
+}
+#equations,
+#model button {
+  color: var(--mint);
+  padding: 6px 9px;
+  font-size: 14px;
+}
+#model {
+  font:
+    13px/1.4 Arial,
+    sans-serif;
+  color: #c4d4ce;
+}
+#model h2,
+#model b {
+  color: #ffefd1;
+}
+#model button {
+  background: #0d1d1d;
+}
+#model a {
+  color: var(--mint);
+  margin-top: 10px;
+}
+#cellTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#readout article {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+#readout code,
+#readout output {
+  display: block;
+  font: 12px/1.5 monospace;
+  margin: 4px 0;
+  color: #b0e6c4;
+}
+#readout output {
+  color: var(--mint);
+}
+#readout {
+  overflow: auto;
+  max-height: 500px;
+  margin-top: 10px;
+}
+@media (max-width: 560px) {
+  .transport:has(#equations) {
+    flex-wrap: wrap;
   }
+  #equations {
+    font-size: 12px;
+    padding: 4px;
+  }
+  #rates button {
+    padding: 5px;
+  }
+}
+#equations[aria-pressed="true"] {
+  color: #162e28;
 }

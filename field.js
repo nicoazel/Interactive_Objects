@@ -144,6 +144,10 @@ function render() {
   delta.draw(ctx, mode, pointer, settings);
 }
 function probe() {
+  if (document.querySelector("#model:not([hidden])")) {
+    $("#hint").textContent = "Select a cell to inspect";
+    return;
+  }
   if (mode !== 1 && !delta.original)
     $("#hint").textContent = pointer
       ? delta.inspect(pointer) + " · Click to replenish"

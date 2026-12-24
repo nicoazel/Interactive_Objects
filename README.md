@@ -14,11 +14,28 @@ Choose an edition in the top row to start a fresh run. The index keeps the selec
 | [04 Settlements](https://nicoazel.github.io/Interactive_Objects/?v=04) | b45afc5 | Terrain, travel and construction |
 | [05 Shifting groves](https://nicoazel.github.io/Interactive_Objects/?v=05) | 844aa6d | Forest succession and shifting clearings |
 | [06 Forest rhythms](https://nicoazel.github.io/Interactive_Objects/?v=06) | ea32f46 | Independent forest pace |
-| [07 Thresholds](https://nicoazel.github.io/Interactive_Objects/?v=07) | Current | Cellular migration and settlement |
+| [07 Thresholds](https://nicoazel.github.io/Interactive_Objects/?v=07) | 950ab0a | Cellular migration and settlement |
+| [08 Local rules](https://nicoazel.github.io/Interactive_Objects/?v=08) | Current | Coupled equations and cell inspector |
 
-Origins runs the original JavaScript classes through a Canvas drawing adapter with playback, responsive sizing and measurements. The forest includes the tree sites inside the original viewport. Editions 02 through 06 use archived simulation scripts with a shared page layout. Earlier editions retain their original tree growth rules.
+Origins runs the original JavaScript classes through a Canvas drawing adapter with playback, responsive sizing and measurements. The forest includes the tree sites inside the original viewport. Editions 02 through 07 use archived simulation scripts with a shared page layout. Earlier editions retain their original tree growth rules.
 
 To add an edition, first copy the current simulation scripts into a numbered directory under iterations. Update their entry in iterations.js to point there and append the new entry. Keep the existing numbers stable.
+
+## Local rules
+
+Open **Equations**, select a cell and use **Step +1** to pause and advance to the next migration update (or the next landscape update in Forest). In this view selection does not modify the world. The panel shows the latest update of each subsystem, so the time intervals differ. Close the panel to return to the charts and interventions.
+
+The simulation uses the same starting seed and a fixed 60 Hz simulation clock. Time schedules updates. It does not prescribe a path for a settlement or a moisture front. Each generation depends on the preceding state, neighboring cells and any external inputs. Repeatability requires the same settings and interventions at the same ticks. To check this, run `node tests/rules.cjs`.
+
+### Update equations
+
+The notation below uses P for population, R for resource stock, C for canopy, W for soil water, B for occupation, T for trail intensity and F for fertility. Except for P, these quantities are bounded to [0,1]. The [simulation code](delta.js) defines all coefficients and update ordering. They are illustrative modeling choices.
+
+* **Population, 6 Hz.** For a neighboring cell j, the fraction of outgoing mass is exp(scoreⱼ) divided by the sum of those weights over all neighbors. Scores are floored at −35. Each score adds local appeal and 2.35 times heading alignment, subtracts 0.052 times the absolute height difference and subtracts 0.36 for diagonal motion. P′ = P + incoming − outgoing. Velocity comes from retained momentum and the incoming flows.
+* **Resource balance, 6 Hz.** Carrying capacity K = clamp(0.13 + 0.42F + 0.30W + 0.24C − 0.13B) on dry land and zero in water. R′ = clamp(R + 0.018(K − R) − cP′), with c = 0.010 in settlements and 0.003 elsewhere.
+* **Forest, 4 Hz times forest pace.** Reserve S′ = clamp(S + 0.006(1 − C)(0.55 + W) − 0.007C). S below 0.23 starts dieback. S above 0.58 permits recruitment again. The adjacent canopy and local seed bank supply new growth.
+* **Water and terrain, 4 Hz.** W′ = clamp(W + 0.07Σ(Wⱼ − W) + downhill exchange + 0.027(clamp(0.78 − height/115) − W) − 0.009B + 0.002C). Exchange is proportional to donor moisture and signed slope, with roots slowing runoff and construction increasing it. The bed diffuses more slowly under trees. Height is bed elevation minus 10W.
+* **Occupation, 4 Hz.** Demand is clamp(0.4 + 0.65P) on dry settled cells and zero elsewhere. B′ = B + rate × (demand − B). The rate is 0.14 for growth, 0.025 for abandonment and 0.30 when flooded.
 
 ## Thresholds
 
@@ -32,7 +49,7 @@ Swarm isolates the same population rules on bare terrain. Forest removes the pop
 
 ## Forest succession
 
-In [Forest mode](https://nicoazel.github.io/Interactive_Objects/?v=07&mode=forest), watch one area for 5–10 simulated seconds. Forest pace defaults to 4× and controls recruitment, loss, local reserves and drifting moisture fronts independently of the simulation speed. Select 1× for the previous pace. Crowns have fixed positions and diameters. New trees fade into gaps near established stands. Nearby cover, a local seed bank, moisture, fertility and a drifting front determine recruitment. Dense patches deplete a local reserve. Gaps replenish it. Trails and occupied ground inhibit recruitment, so groups split, merge and recede around travel corridors.
+In [Forest mode](https://nicoazel.github.io/Interactive_Objects/?v=08&mode=forest), watch one area for 5–10 simulated seconds. Forest pace defaults to 4× and controls recruitment, loss, local reserves and dieback independently of the simulation speed. Select 1× for the previous pace. Crowns have fixed positions and diameters. New trees fade into gaps near established stands. Nearby cover, a local seed bank, moisture, fertility and soil reserves determine recruitment. Dense patches deplete a local reserve. Gaps replenish it. Trails and occupied ground inhibit recruitment, so groups split, merge and recede around travel corridors.
 
 ## Model
 
